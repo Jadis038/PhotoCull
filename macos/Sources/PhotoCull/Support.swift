@@ -8,7 +8,7 @@ enum AppInfo {
     /// 用户可见名称使用 U+00B7 中间点
     static let name = "影·筛"
     static let latinName = "PhotoCull"
-    static let version = "1.0.3"
+    static let version = "1.0.4"
     static let build = "1"
     static let bundleIdentifier = "com.jadis038.photocull"
     static let copyright = "© 2026 Галин 与影·筛贡献者"
@@ -154,8 +154,23 @@ enum FileTools {
     }
 
     static func availableCapacity(at url: URL) -> Int64? {
-        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return values?.volumeAvailableCapacityForImportantUsage
+        // APFS 可用 importantUsage；exFAT / NTFS / 部分外接卷该字段会返回 0，
+        // 这时必须回退到普通可用空间，否则会把“还有很多空间”误判为 0。
+        let values = try? url.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeAvailableCapacityKey
+        ])
+        if let important = values?.volumeAvailableCapacityForImportantUsage, important > 0 {
+            return Int64(important)
+        }
+        if let free = values?.volumeAvailableCapacity, free > 0 {
+            return Int64(free)
+        }
+        if let attributes = try? FileManager.default.attributesOfFileSystem(forPath: url.path),
+           let free = attributes[.systemFreeSize] as? NSNumber {
+            return free.int64Value
+        }
+        return nil
     }
 
     /// 同一卷上的快速复制（APFS 上会走 clonefile），失败时关闭进度

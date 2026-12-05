@@ -1,6 +1,6 @@
 # 影·筛 / PhotoCull（macOS）技术规格
 
-版本：1.0.3 ｜ 平台：macOS 12+，Apple Silicon ｜ 语言：Swift 5 ｜ UI：AppKit ｜ 构建：SwiftPM + Command Line Tools
+版本：1.0.4 ｜ 平台：macOS 12+，Apple Silicon ｜ 语言：Swift 5 ｜ UI：AppKit ｜ 构建：SwiftPM + Command Line Tools
 
 ---
 
@@ -315,6 +315,10 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 - RAW：只采信 EXIF/IFD0/Exif IFD/SubIFD 的 40961，其次 DNG `AsShotProfileName`（0xC6F6）；1→sRGB、2→Adobe RGB、0xFFFF→未校准，其他或缺失→「—」。系统给 NEF 的 `ProfileName` 可能是推算值，不采信。
 - 非 RAW：显示 ImageIO 的实际 ICC `ProfileName`；缺失显示「—」。
 - 启动时通过 Carbon `TISSelectInputSource` 选择 `com.apple.keylayout.ABC`（或 US），失败静默；只做一次最小实现。
+
+### 14.6 外接盘空间检查（1.0.4）
+- `FileTools.availableCapacity(at:)` 先读 `.volumeAvailableCapacityForImportantUsageKey`；若为 0（exFAT/NTFS 等外接卷常见），回退 `.volumeAvailableCapacityKey`，最后回退 `FileManager.attributesOfFileSystem(.systemFreeSize)`。
+- 不能把 0 当成“没有空间”；实测 exFAT 盘普通可用 714 GB、importantUsage 0，修复后复制正常。
 
 ## 15. 已知限制
 

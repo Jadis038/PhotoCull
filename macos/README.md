@@ -8,7 +8,7 @@
 - 图标：**Ho Wing Own（YSLGOG）**
 - 开发：**Галин 与 DeepSeek / GLM 系列 AI 协作完成**
 - 主代码许可：**MIT**（见 [LICENSE](LICENSE)）
-- 移植自 [Windows 版 PhotoCull](https://github.com/Jadis038/PhotoCull) 的完整需求（1.0.3 本轮仅本地开发，未上传 GitHub）
+- 移植自 [Windows 版 PhotoCull](https://github.com/Jadis038/PhotoCull) 的完整需求（1.0.4 已上传 GitHub）
 
 ---
 
@@ -80,6 +80,10 @@
 
 ---
 
+## 1.0.4 修复
+
+- 修复 exFAT / NTFS 外接盘被误判“磁盘剩余空间不足”：部分外接卷的 `volumeAvailableCapacityForImportantUsage` 返回 0，现在自动回退到普通可用空间（实测 714 GB 可用时不再拦截）
+
 ## 1.0.3 新功能（对齐 Windows v1.0.6–v1.0.8）
 
 详细说明：[docs/1.0.3-功能说明.md](docs/1.0.3-功能说明.md)
@@ -120,7 +124,7 @@
 
 ### 直接使用
 
-1. 打开 `影·筛-1.0.3-macOS-arm64.dmg`，把「影·筛」拖进「应用程序」。
+1. 打开 `影·筛-1.0.4-macOS-arm64.dmg`，把「影·筛」拖进「应用程序」。
 2. 第一次打开若提示“无法验证开发者”，在终端执行：
    ```bash
    xattr -cr "/Applications/影·筛.app"
