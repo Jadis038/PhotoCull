@@ -22,8 +22,18 @@ public sealed class AppSettings
     public MarkMode MarkMode { get; set; } = MarkMode.Copy;
     /// <summary>缩略图条「帧针模式」：中线对准哪张就查看哪张（默认开）。</summary>
     public bool PlayheadMode { get; set; } = true;
+
+    /// <summary>右侧信息栏宽度（像素）。</summary>
+    public double InfoPanelWidth { get; set; } = 270;
+    /// <summary>信息栏是否收起。</summary>
+    public bool InfoPanelCollapsed { get; set; }
+    /// <summary>下方缩略图条高度（像素）。</summary>
+    public double ThumbPanelHeight { get; set; } = 232;
+    /// <summary>缩略图条是否收起。</summary>
+    public bool ThumbPanelCollapsed { get; set; }
+
     /// <summary>设置结构版本（升级迁移用）。</summary>
-    public int SettingsVersion { get; set; } = 2;
+    public int SettingsVersion { get; set; } = 3;
     /// <summary>磁盘缩略图缓存上限（GB）。</summary>
     public double CacheLimitGb { get; set; } = 5.0;
     /// <summary>内存预览缓存上限（MB）。</summary>

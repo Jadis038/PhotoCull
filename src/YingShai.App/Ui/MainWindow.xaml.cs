@@ -36,6 +36,10 @@ public partial class MainWindow : Window
     private const double ThumbItemWidthDefault = 168;
     private bool _playheadUIReady;                  // XAML 元素已就绪（InitializeComponent 后为 true）
     private double _zoomRefW;                       // 原图全分辨率宽度（缩放百分比统一以它为基准）
+    private bool _scrollDriven;                     // 当前选图由帧针滚动触发（回调里不要回滚列表）
+    private bool _inNeedleSync;                     // SyncNeedleToItem 重入标记
+    private double _savedInfoWidth = 270;           // 信息栏上一次的宽度（收回后展开用）
+    private double _savedThumbHeight = 232;         // 缩略图条上一次的高度
     private Point _panStart;
     private Vector _panOrigin;
     private readonly DispatcherTimer _priorityTimer;
@@ -218,8 +222,9 @@ public partial class MainWindow : Window
     private async void OnCurrentChanged()
     {
         ThumbList.SelectedItem = _vm.Current;
-        // 帧针模式下：程序化选图（键盘/单击/打开定位）也把这张图带到帧针正下方
-        if (_vm.Current != null) SyncNeedleToItem(_vm.Current);
+        // 帧针模式下：程序化选图（键盘/单击/打开定位）也把这张图带到帧针正下方。
+        // 注意：帧针自身的滚动判定（_scrollDriven）不触发回滚，否则会跟用户拖动打架。
+        if (_vm.Current != null && !_scrollDriven) SyncNeedleToItem(_vm.Current);
         _priorityTimer.Stop();
         _priorityTimer.Start();
         await LoadImageAsync();
@@ -727,7 +732,9 @@ public partial class MainWindow : Window
     private void OnThumbScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (e.HorizontalChange == 0 && e.ViewportWidthChange == 0) return;
-        if (!_needleAnchored)
+        // 注意：ScrollToHorizontalOffset 是延迟生效的，ScrollChanged 可能晚于 _needleAnchored=false 到达；
+        // 程序化滚动期间（_needleSync）不许走"用户滚动→重新锚定"分支，否则针会被拽回中线。
+        if (!_needleAnchored && !_needleSync)
         {
             // 帧针此前"贴在当前图上"：用户一滚动，针回到中线，恢复判定
             _needleAnchored = true;
@@ -750,7 +757,12 @@ public partial class MainWindow : Window
         idx = Math.Clamp(idx, 0, n - 1);
         var item = Session.Items[idx];
         if (!ReferenceEquals(Session.Current, item))
-            Session.SetCurrent(item);
+        {
+            // 这个选图是"滚动带动"的：回调里不要再把列表滚回去（会跟用户拖动打架）
+            _scrollDriven = true;
+            try { Session.SetCurrent(item); }
+            finally { _scrollDriven = false; }
+        }
     }
 
     private double ThumbItemWidth()
@@ -770,34 +782,40 @@ public partial class MainWindow : Window
     private void SyncNeedleToItem(ImageItem item)
     {
         if (PlayheadModeToggle?.IsChecked != true || item == null) return;
-        if (ReferenceEquals(Session.Current, item)) return;   // 已是当前图，无需处理
-        var sv = _thumbScroll ??= FindScrollViewer(ThumbList);
-        if (sv == null) return;
-        int idx = Session.Items.IndexOf(item);
-        if (idx < 0) return;
-        double w = ThumbItemWidth();
-        double itemCenter = idx * w + w / 2;
-        double maxOffset = Math.Max(0, sv.ExtentWidth - sv.ViewportWidth);
-        double desired = itemCenter - sv.ViewportWidth / 2;
-        ArmNeedleSyncGuard();
+        // 重入防护：本方法内的 SetCurrent 会同步回调 OnCurrentChanged → 又进来一层
+        if (_inNeedleSync) return;
+        _inNeedleSync = true;
+        try
+        {
+            var sv = _thumbScroll ??= FindScrollViewer(ThumbList);
+            if (sv == null) return;
+            int idx = Session.Items.IndexOf(item);
+            if (idx < 0) return;
+            double w = ThumbItemWidth();
+            double itemCenter = idx * w + w / 2;
+            double maxOffset = Math.Max(0, sv.ExtentWidth - sv.ViewportWidth);
+            double desired = itemCenter - sv.ViewportWidth / 2;
+            ArmNeedleSyncGuard();
 
-        if (desired >= 0 && desired <= maxOffset)
-        {
-            _needleAnchored = true;
-            SetNeedleVisual(sv.ViewportWidth / 2);
-            sv.ScrollToHorizontalOffset(desired);
+            if (desired >= 0 && desired <= maxOffset)
+            {
+                _needleAnchored = true;
+                SetNeedleVisual(sv.ViewportWidth / 2);
+                sv.ScrollToHorizontalOffset(desired);
+            }
+            else
+            {
+                double clamped = Math.Clamp(desired, 0, maxOffset);
+                sv.ScrollToHorizontalOffset(clamped);
+                _needleAnchored = false;
+                SetNeedleVisual(itemCenter - clamped);
+                YingShai.Core.Util.AppLog.Info($"帧针贴到当前图：{item.Name}（offset={clamped:F0}/{maxOffset:F0}，针位={itemCenter - clamped:F0}）");
+            }
+            // 帧针判定会随之把当前项带过来；若被边界夹住判定暂停，这里直接把当前项切过去
+            if (!ReferenceEquals(Session.Current, item))
+                Session.SetCurrent(item);
         }
-        else
-        {
-            double clamped = Math.Clamp(desired, 0, maxOffset);
-            sv.ScrollToHorizontalOffset(clamped);
-            _needleAnchored = false;
-            SetNeedleVisual(itemCenter - clamped);
-            YingShai.Core.Util.AppLog.Info($"帧针贴到当前图：{item.Name}（offset={clamped:F0}/{maxOffset:F0}，针位={itemCenter - clamped:F0}）");
-        }
-        // 帧针判定会随之把当前项带过来；若被边界夹住判定暂停，这里直接把当前项切过去
-        if (!ReferenceEquals(Session.Current, item))
-            Session.SetCurrent(item);
+        finally { _inNeedleSync = false; }
     }
 
     private void ArmNeedleSyncGuard()
@@ -874,6 +892,9 @@ public partial class MainWindow : Window
 
     /// <summary>验收：模拟按下空格键（走真实按键路由）。</summary>
     public void PressSpaceForTest() => PressKeyForTest(Key.Space);
+
+    /// <summary>验收：模拟 Ctrl+方向键（平移）。</summary>
+    public void PressCtrlArrowForTest(Key key) => HandleKey(key, ctrl: true);
 
 
     /// <summary>
@@ -1043,83 +1064,92 @@ public partial class MainWindow : Window
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        switch (e.Key)
+        if (HandleKey(e.Key, ctrl)) e.Handled = true;
+    }
+
+    /// <summary>Ctrl+方向键的平移步长（像素）。</summary>
+    private const double PanStep = 90;
+
+    /// <summary>按键分发（真实按键与自动化验收共用）：返回是否已处理。</summary>
+    private bool HandleKey(Key key, bool ctrl)
+    {
+        switch (key)
         {
             case Key.Space:
                 // 空格 = 双击缩略图（确认标记 / 取消标记）
                 MarkOrUnmarkCurrent();
-                e.Handled = true;
-                break;
+                return true;
             case Key.X:
-                if (!ctrl) { MarkOrUnmarkCurrent(); e.Handled = true; }
-                break;
+                if (!ctrl) { MarkOrUnmarkCurrent(); return true; }
+                return false;
             case Key.S:
-                if (!ctrl) { ToggleProtect(); e.Handled = true; }
-                break;
+                if (!ctrl) { ToggleProtect(); return true; }
+                return false;
             case Key.Enter:
                 // Enter = 放大到 100%（像素 1:1，后台全解），支持快速连按
-                _ = GoToActualAsync(); e.Handled = true;
-                break;
+                _ = GoToActualAsync();
+                return true;
             case Key.Z:
-                // Z（无 Ctrl）= 回到「适应窗口」大小；Ctrl+Z 仍是撤销
-                if (!ctrl) { ApplyFit(); _vm.StatusText = "已调整至适配窗口"; e.Handled = true; }
-                break;
+                // Z = 回到「适配窗口」；Ctrl+Z 仍是撤销
+                if (ctrl) { OnUndo(this, new RoutedEventArgs()); return true; }
+                ApplyFit();
+                _vm.StatusText = "已调整至适配窗口";
+                return true;
             case Key.D0:
             case Key.NumPad0:
                 // 0 = 清除当前图星标（不标星）
-                SetStarsCurrent(0); e.Handled = true;
-                break;
+                SetStarsCurrent(0);
+                return true;
             case Key.D1: case Key.D2: case Key.D3: case Key.D4: case Key.D5:
-                SetStarsCurrent(e.Key - Key.D1 + 1); e.Handled = true;
-                break;
+                SetStarsCurrent(key - Key.D1 + 1);
+                return true;
             case Key.NumPad1: case Key.NumPad2: case Key.NumPad3:
             case Key.NumPad4: case Key.NumPad5:
-                SetStarsCurrent(e.Key - Key.NumPad1 + 1); e.Handled = true;
-                break;
+                SetStarsCurrent(key - Key.NumPad1 + 1);
+                return true;
             case Key.Up:
-                // 方向键上：以画面中心为锚放大（约 10%）
-                ZoomStep(1.10); e.Handled = true;
-                break;
+                if (ctrl) { PanBy(0, -PanStep); return true; }   // Ctrl+↑：画面上移
+                ZoomStep(1.10);                                  // 普通↑：中心放大约 10%
+                return true;
             case Key.Down:
-                // 方向键下：以画面中心为锚缩小（约 10%）
-                ZoomStep(1 / 1.10); e.Handled = true;
-                break;
+                if (ctrl) { PanBy(0, PanStep); return true; }    // Ctrl+↓：画面下移
+                ZoomStep(1 / 1.10);                              // 普通↓：中心缩小约 10%
+                return true;
+            case Key.Left:
+                if (ctrl) { PanBy(-PanStep, 0); return true; }   // Ctrl+←：画面左移
+                Navigate(-1);
+                return true;
+            case Key.Right:
+                if (ctrl) { PanBy(PanStep, 0); return true; }    // Ctrl+→：画面右移
+                Navigate(1);
+                return true;
             case Key.F11:
                 // F11 = 全屏切换（最大化到工作区，不覆盖任务栏），支持快速连按
-                ToggleFullscreen(); e.Handled = true;
-                break;
-
+                ToggleFullscreen();
+                return true;
             case Key.O:
-                if (ctrl) { OnOpenFolder(this, new RoutedEventArgs()); e.Handled = true; }
-                break;
+                if (ctrl) { OnOpenFolder(this, new RoutedEventArgs()); return true; }
+                return false;
             case Key.F5:
-                OnRefresh(this, new RoutedEventArgs()); e.Handled = true;
-                break;
-            case Key.Left:
-                Navigate(-1); e.Handled = true;
-                break;
-            case Key.Right:
-                Navigate(1); e.Handled = true;
-                break;
+                OnRefresh(this, new RoutedEventArgs());
+                return true;
             case Key.Home:
                 if (Session.Items.Count > 0) SetCurrent(Session.Items[0]);
-                e.Handled = true;
-                break;
+                return true;
             case Key.End:
                 if (Session.Items.Count > 0) SetCurrent(Session.Items[^1]);
-                e.Handled = true;
-                break;
+                return true;
             case Key.OemPlus:
             case Key.Add:
-                ZoomAt(new Point(ImageArea.ActualWidth / 2, ImageArea.ActualHeight / 2), 1.25); e.Handled = true;
-                break;
+                ZoomAt(new Point(ImageArea.ActualWidth / 2, ImageArea.ActualHeight / 2), 1.25);
+                return true;
             case Key.OemMinus:
             case Key.Subtract:
-                ZoomAt(new Point(ImageArea.ActualWidth / 2, ImageArea.ActualHeight / 2), 0.8); e.Handled = true;
-                break;
+                ZoomAt(new Point(ImageArea.ActualWidth / 2, ImageArea.ActualHeight / 2), 0.8);
+                return true;
         }
+        return false;
     }
-
     /// <summary>键盘 ↑/↓：以画面中心为固定锚点缩放约 10%；缩放到 95% 以上时后台换原图细节（不改变当前缩放）。</summary>
     private void ZoomStep(double factor)
     {
@@ -1202,10 +1232,133 @@ public partial class MainWindow : Window
         OnSortDirChanged();
         PlayheadModeToggle.IsChecked = Session.Settings.PlayheadMode;
         UpdateEmptyHint();
+        // 信息栏 / 缩略图条：恢复上次宽度/高度与收起状态
+        _savedInfoWidth = Session.Settings.InfoPanelWidth > 80 ? Session.Settings.InfoPanelWidth : 270;
+        _savedThumbHeight = Session.Settings.ThumbPanelHeight > 80 ? Session.Settings.ThumbPanelHeight : 232;
+        SetInfoCollapsed(Session.Settings.InfoPanelCollapsed);
+        SetThumbCollapsed(Session.Settings.ThumbPanelCollapsed);
+        // 缩略图条尺寸变化（拖拽调高/窗口缩放）→ 条目等比缩放的宽度变了，帧针要重新对准当前图
+        ThumbList.SizeChanged += OnThumbListSizeChanged;
         // 启动时把输入法切到英文（半角英文数字）；已是英文时无副作用
         SetImeEnglish();
         _ = Dispatcher.BeginInvoke(new Action(SetImeEnglish), DispatcherPriority.ApplicationIdle);
         Activate();
+    }
+
+    private void OnThumbListSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (Session.Settings.PlayheadMode && _vm.Current != null)
+            _ = Dispatcher.BeginInvoke(new Action(() => SyncNeedleToItem(_vm.Current)), DispatcherPriority.Background);
+    }
+
+    // —————————————— 信息栏 / 缩略图条：尺寸与收回 ——————————————
+
+    private void OnToggleInfoPanel(object sender, RoutedEventArgs e)
+        => SetInfoCollapsed(!(InfoColumn.Width.Value > 0.5));
+
+    private void SetInfoCollapsed(bool collapsed)
+    {
+        if (collapsed)
+        {
+            if (InfoColumn.Width.Value > 0.5) _savedInfoWidth = InfoColumn.Width.Value;
+            InfoColumn.Width = new GridLength(0);
+            InfoPanel.Visibility = Visibility.Collapsed;
+            ColSplitter.Visibility = Visibility.Collapsed;
+            InfoPanelToggle.Content = "信息栏（已收起）";
+        }
+        else
+        {
+            InfoColumn.Width = new GridLength(Math.Max(160, _savedInfoWidth));
+            InfoPanel.Visibility = Visibility.Visible;
+            ColSplitter.Visibility = Visibility.Visible;
+            InfoPanelToggle.Content = "信息栏";
+        }
+        Session.Settings.InfoPanelCollapsed = collapsed;
+        if (InfoColumn.Width.Value > 0.5) Session.Settings.InfoPanelWidth = InfoColumn.Width.Value;
+        Session.Settings.Save();
+    }
+
+    private void OnToggleThumbPanel(object sender, RoutedEventArgs e)
+        => SetThumbCollapsed(!(ThumbRow.Height.Value > 0.5));
+
+    private void SetThumbCollapsed(bool collapsed)
+    {
+        if (collapsed)
+        {
+            if (ThumbRow.Height.Value > 0.5) _savedThumbHeight = ThumbRow.Height.Value;
+            ThumbRow.Height = new GridLength(0);
+            ThumbPanel.Visibility = Visibility.Collapsed;
+            RowSplitter.Visibility = Visibility.Collapsed;
+            ThumbPanelToggle.Content = "缩略图条（已收起）";
+        }
+        else
+        {
+            ThumbRow.Height = new GridLength(Math.Max(120, _savedThumbHeight));
+            ThumbPanel.Visibility = Visibility.Visible;
+            RowSplitter.Visibility = Visibility.Visible;
+            ThumbPanelToggle.Content = "缩略图条";
+        }
+        Session.Settings.ThumbPanelCollapsed = collapsed;
+        if (ThumbRow.Height.Value > 0.5) Session.Settings.ThumbPanelHeight = ThumbRow.Height.Value;
+        Session.Settings.Save();
+    }
+
+    /// <summary>拖拽分隔条松手后记住新尺寸。</summary>
+    private void OnSplitterDragCompleted(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (InfoColumn.Width.Value > 0.5) Session.Settings.InfoPanelWidth = InfoColumn.Width.Value;
+        if (ThumbRow.Height.Value > 0.5) Session.Settings.ThumbPanelHeight = ThumbRow.Height.Value;
+        Session.Settings.Save();
+        if (_vm.Current != null) SyncNeedleToItem(_vm.Current);
+    }
+
+    // —————————————— 验收辅助（自动化测试用） ——————————————
+
+    public void SetInfoCollapsedForTest(bool collapsed) => SetInfoCollapsed(collapsed);
+    public bool InfoCollapsedForTest => InfoColumn.Width.Value <= 0.5;
+    public double InfoWidthForTest => InfoColumn.Width.Value;
+    public void SetThumbCollapsedForTest(bool collapsed) => SetThumbCollapsed(collapsed);
+    public bool ThumbCollapsedForTest => ThumbRow.Height.Value <= 0.5;
+    public void SetThumbHeightForTest(double h) => ThumbRow.Height = new GridLength(h);
+    public double ThumbItemWidthForTest => ThumbItemWidth();
+
+    /// <summary>当前图中心与帧针中线（视口中线）的偏差（像素）；帧针正常时≈0。</summary>
+    public double PlayheadCenterOffsetForTest()
+    {
+        var sv = _thumbScroll ?? FindScrollViewer(ThumbList);
+        if (sv == null || _vm.Current == null) return double.NaN;
+        int idx = Session.Items.IndexOf(_vm.Current);
+        if (idx < 0) return double.NaN;
+        double w = ThumbItemWidth();
+        double itemCenterInViewport = idx * w + w / 2 - sv.HorizontalOffset;
+        return itemCenterInViewport - sv.ViewportWidth / 2;
+    }
+
+    /// <summary>
+    /// 验收「预览图保持在针下」：当前图确实在帧针下面（可见，且针的绘制位置≈当前图中心）。
+    /// 居中模式针在视口中线、贴图模式针画在图上，两种都成立。
+    /// </summary>
+    public bool PlayheadUnderCurrentForTest()
+    {
+        var sv = _thumbScroll ?? FindScrollViewer(ThumbList);
+        if (sv == null || _vm.Current == null) return false;
+        int idx = Session.Items.IndexOf(_vm.Current);
+        if (idx < 0) return false;
+        double w = ThumbItemWidth();
+        double itemCenterInViewport = idx * w + w / 2 - sv.HorizontalOffset;
+        bool visible = itemCenterInViewport >= -2 && itemCenterInViewport <= sv.ViewportWidth + 2;
+        return visible && Math.Abs(itemCenterInViewport - PlayheadTranslate.X) <= 6;
+    }
+
+    /// <summary>验收诊断：帧针/条目/滚动位置数值。</summary>
+    public string PlayheadDebugForTest()
+    {
+        var sv = _thumbScroll ?? FindScrollViewer(ThumbList);
+        if (sv == null || _vm.Current == null) return "sv=null";
+        int idx = Session.Items.IndexOf(_vm.Current);
+        double w = ThumbItemWidth();
+        double itemCenter = idx * w + w / 2 - sv.HorizontalOffset;
+        return $"idx={idx} w={w:F0} off={sv.HorizontalOffset:F0}/{Math.Max(0, sv.ExtentWidth - sv.ViewportWidth):F0} vp={sv.ViewportWidth:F0} itemC={itemCenter:F0} needle={PlayheadTranslate.X:F0} anchored={_needleAnchored}";
     }
 
     private void OnClosing(object sender, CancelEventArgs e)

@@ -338,6 +338,73 @@ public static class AppController
                     }
                 }
 
+                if (args.Contains("--layout-test") && _session != null && _vm != null)
+                {
+                    win.Activate(); await Task.Delay(250);
+
+                    // ——— 1) 信息栏：可调宽度 + 收回/展开 ———
+                    double w0 = win.InfoWidthForTest;
+                    win.SetInfoCollapsedForTest(true); await Task.Delay(150);
+                    bool infoCollapsed = win.InfoCollapsedForTest;
+                    win.SetInfoCollapsedForTest(false); await Task.Delay(150);
+                    double w1 = win.InfoWidthForTest;
+                    lines.Add($"信息栏收回/展开：收起={infoCollapsed}，原宽={w0:F0}，展开后={w1:F0}");
+                    if (!(infoCollapsed && w1 >= 160)) exitCode = 1;
+
+                    // ——— 2) 缩略图条：可调高度 + 缩略图等比适配 + 收回/展开 ———
+                    win.SetThumbHeightForTest(320); await Task.Delay(250);
+                    double wideW = win.ThumbItemWidthForTest;
+                    win.SetThumbHeightForTest(150); await Task.Delay(250);
+                    double narrowW = win.ThumbItemWidthForTest;
+                    win.SetThumbHeightForTest(232); await Task.Delay(250);
+                    bool adapt = wideW > narrowW + 20;
+                    lines.Add($"缩略图自适应：条高320→条目宽{wideW:F0}，条高150→条目宽{narrowW:F0}（{(adapt ? "等比缩放通过" : "失败")}）");
+                    if (!adapt) exitCode = 1;
+                    win.SetThumbCollapsedForTest(true); await Task.Delay(150);
+                    bool thumbCollapsed = win.ThumbCollapsedForTest;
+                    win.SetThumbCollapsedForTest(false); await Task.Delay(200);
+                    lines.Add($"缩略图条收回={thumbCollapsed}，展开后高={win.ThumbItemWidthForTest:F0}px 条目宽");
+                    if (!thumbCollapsed) exitCode = 1;
+
+                    // ——— 3) Ctrl+方向键平移（类似鼠标拖动）———
+                    win.PressKeyForTest(Key.Enter);   // 先 100%，才有平移空间
+                    for (int i = 0; i < 240 && win.ZoomState.Text != "100%"; i++) await Task.Delay(50);
+                    var t0 = win.ZoomState;
+                    win.PressCtrlArrowForTest(Key.Right); await Task.Delay(120);
+                    var t1 = win.ZoomState;
+                    win.PressCtrlArrowForTest(Key.Left); await Task.Delay(120);
+                    var t2 = win.ZoomState;
+                    win.PressCtrlArrowForTest(Key.Up); await Task.Delay(120);
+                    var t3 = win.ZoomState;
+                    bool panX = t1.Tx > t0.Tx + 40;
+                    bool panBack = Math.Abs(t2.Tx - t0.Tx) < 6;
+                    bool panY = t3.Ty < t2.Ty - 40;
+                    lines.Add($"Ctrl+方向键平移：右移 {t0.Tx:F0}→{t1.Tx:F0}，回左 {t2.Tx:F0}，上移 Ty {t2.Ty:F0}→{t3.Ty:F0}");
+                    lines.Add($"  → 右={panX} 回={panBack} 上={panY}（当前图未变：{_vm.Current?.Name}）");
+                    if (!(panX && panBack && panY)) exitCode = 1;
+
+                    // ——— 4) 帧针模式键盘选图：预览图必须保持在针下（回归这次报的 bug）———
+                    win.SetPlayheadForTest(true); await Task.Delay(250);
+                    var items = _session.Items;
+                    if (items.Count >= 4)
+                    {
+                        _session.SetCurrent(items[1]); await Task.Delay(350);
+                        bool hold0 = win.PlayheadUnderCurrentForTest();
+                        win.PressKeyForTest(Key.Right); await Task.Delay(350);
+                        bool hold1 = win.PlayheadUnderCurrentForTest();
+                        win.PressKeyForTest(Key.Right); await Task.Delay(350);
+                        bool hold2 = win.PlayheadUnderCurrentForTest();
+                        // 快速连按（模拟长按方向键）也不能掉
+                        win.PressKeyForTest(Key.Right);
+                        win.PressKeyForTest(Key.Right); await Task.Delay(400);
+                        bool hold3 = win.PlayheadUnderCurrentForTest();
+                        lines.Add($"帧针+键盘选图：起点={hold0} 右1={hold1} 右2={hold2} 连按2次={hold3}（当前 {_vm.Current?.Name}）");
+                        lines.Add($"  诊断：{win.PlayheadDebugForTest()}");
+                        if (!(hold0 && hold1 && hold2 && hold3)) exitCode = 1;
+                    }
+                    win.SetPlayheadForTest(false);
+                }
+
                 if (args.Contains("--feature-test") && _session != null && _vm != null)
                 {
                     win.Activate(); await Task.Delay(300);

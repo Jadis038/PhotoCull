@@ -1,7 +1,8 @@
-<Window x:Class="YingShai.App.Ui.MainWindow"
+﻿<Window x:Class="YingShai.App.Ui.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:model="clr-namespace:YingShai.Core.Model;assembly=YingShai.Core"
+        xmlns:ui="clr-namespace:YingShai.App.Ui"
         Title="影·筛" Height="880" Width="1320" MinHeight="620" MinWidth="960"
         Background="#1B1B1F" Foreground="#E8E8E8"
         WindowStartupLocation="CenterScreen"
@@ -12,6 +13,7 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <ui:ThumbSizeConverter x:Key="ThumbSize"/>
         <!-- 颜色 -->
         <SolidColorBrush x:Key="PanelBrush" Color="#232329"/>
         <SolidColorBrush x:Key="BarBrush" Color="#2B2B33"/>
@@ -68,8 +70,18 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
                         <Border x:Name="bd" Background="Transparent" BorderThickness="2" BorderBrush="Transparent"
-                                Width="168" Height="192" Margin="0">
-                            <ContentPresenter/>
+                                Margin="0">
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource ThumbSize}" ConverterParameter="w">
+                                    <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                                </MultiBinding>
+                            </Border.Width>
+                            <Border.Height>
+                                <MultiBinding Converter="{StaticResource ThumbSize}" ConverterParameter="h">
+                                    <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
+                                </MultiBinding>
+                            </Border.Height>
+                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsSelected" Value="True">
@@ -88,18 +100,20 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>   <!-- 工具栏 -->
-            <RowDefinition Height="*"/>      <!-- 大图 + 右侧信息栏 -->
-            <RowDefinition Height="Auto"/>   <!-- 横向缩略图条 -->
-            <RowDefinition Height="Auto"/>   <!-- 状态栏 -->
+            <RowDefinition Height="Auto"/>                              <!-- 工具栏 -->
+            <RowDefinition Height="*"/>                                 <!-- 大图 + 右侧信息栏 -->
+            <RowDefinition Height="5"/>                                 <!-- 横向分隔条（拖拽调缩略图高） -->
+            <RowDefinition x:Name="ThumbRow" Height="232"/>             <!-- 横向缩略图条（可收回） -->
+            <RowDefinition Height="Auto"/>                              <!-- 状态栏 -->
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="270"/>
+            <ColumnDefinition Width="5"/>                               <!-- 竖向分隔条（拖拽调信息栏宽） -->
+            <ColumnDefinition x:Name="InfoColumn" Width="270"/>         <!-- 右侧信息栏（可收回） -->
         </Grid.ColumnDefinitions>
 
         <!-- ============ 工具栏 ============ -->
-        <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource BarBrush}" Padding="10,8">
+        <Border Grid.Row="0" Grid.ColumnSpan="3" Background="{StaticResource BarBrush}" Padding="10,8">
             <DockPanel LastChildFill="False">
                 <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Click="OnOpenFolder" Content="打开文件夹…" ToolTip="Ctrl+O"/>
                 <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Click="OnRefresh" Content="刷新" ToolTip="F5"/>
@@ -132,6 +146,10 @@
 
                 <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="15" FontWeight="SemiBold"
                            Foreground="{StaticResource GreenBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                <Button DockPanel.Dock="Right" x:Name="ThumbPanelToggle" Style="{StaticResource ToolButton}" Click="OnToggleThumbPanel"
+                        Content="缩略图条" Margin="6,0,0,0" ToolTip="收起 / 展开下方缩略图条（拖动分隔条可调高度）"/>
+                <Button DockPanel.Dock="Right" x:Name="InfoPanelToggle" Style="{StaticResource ToolButton}" Click="OnToggleInfoPanel"
+                        Content="信息栏" Margin="6,0,0,0" ToolTip="收起 / 展开右侧信息栏（拖动分隔条可调宽度）"/>
                 <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Click="OnShowShortcuts" Content="快捷键" Margin="12,0,0,0"
                         ToolTip="查看全部键盘与鼠标快捷键"/>
                 <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Click="OnUndo" Content="{Binding UndoText}"
@@ -178,7 +196,7 @@
         </Grid>
 
         <!-- ============ 右侧信息栏 ============ -->
-        <Border Grid.Row="1" Grid.Column="1" Background="{StaticResource PanelBrush}" Padding="14,10">
+        <Border Grid.Row="1" Grid.Column="2" x:Name="InfoPanel" Background="{StaticResource PanelBrush}" Padding="14,10">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
                 <StackPanel>
                     <TextBlock Text="信息" FontSize="13" FontWeight="SemiBold" Foreground="#CFCFDA" Margin="0,0,0,6"/>
@@ -235,17 +253,29 @@
                                Text="作者：Галин"/>
                     <TextBlock FontSize="13.5" Foreground="#B9B9C6" TextWrapping="Wrap" LineHeight="20"
                                Text="软件图标：Ho Wing Own"/>
+                    <TextBlock FontSize="13.5" Foreground="#B9B9C6" TextWrapping="Wrap" LineHeight="20"
+                               Text="测试支持：López208"/>
                     <TextBlock FontSize="11.5" Foreground="#8A8A98" Margin="0,6,0,2" TextWrapping="Wrap"
                                Text="{Binding AppVersionText}"
-                               ToolTip="影·筛 · 作者 Галин · 软件图标 Ho Wing Own · MIT License"/>
+                               ToolTip="影·筛 · 作者 Галин · 软件图标 Ho Wing Own · 测试支持 López208 · MIT License"/>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
+        <!-- ============ 拖拽分隔条：竖向（信息栏宽度） ============ -->
+        <GridSplitter Grid.Row="1" Grid.Column="1" x:Name="ColSplitter" Width="5" HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch" Background="#2B2B33" ResizeDirection="Columns"
+                      ResizeBehavior="PreviousAndNext" Cursor="SizeWE" ShowsPreview="True" DragCompleted="OnSplitterDragCompleted"/>
+
+        <!-- ============ 拖拽分隔条：横向（缩略图高度） ============ -->
+        <GridSplitter Grid.Row="2" Grid.ColumnSpan="3" x:Name="RowSplitter" Height="5" HorizontalAlignment="Stretch"
+                      VerticalAlignment="Stretch" Background="#2B2B33" ResizeDirection="Rows"
+                      ResizeBehavior="PreviousAndNext" Cursor="SizeNS" ShowsPreview="True" DragCompleted="OnSplitterDragCompleted"/>
+
         <!-- ============ 横向缩略图条 ============ -->
-        <Border Grid.Row="2" Grid.ColumnSpan="2" Background="#17171B" BorderBrush="#33333C" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Grid.ColumnSpan="3" x:Name="ThumbPanel" Background="#17171B" BorderBrush="#33333C" BorderThickness="0,1,0,0">
             <Grid>
-                <ListBox x:Name="ThumbList" Height="200" Background="Transparent" BorderThickness="0"
+                <ListBox x:Name="ThumbList" Background="Transparent" BorderThickness="0"
                      ItemsSource="{Binding Items}" SelectedItem="{Binding Current, Mode=TwoWay}"
                      SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                      ScrollViewer.VerticalScrollBarVisibility="Disabled"
@@ -270,6 +300,8 @@
                 </ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate DataType="{x:Type model:ImageItem}">
+                        <!-- Viewbox：条目随缩略图条高度等比缩放（文字、角标一起缩放） -->
+                        <Viewbox Stretch="Uniform">
                         <Grid Width="164" Height="188">
                             <Border Background="#101014" CornerRadius="3" Margin="6,6,6,26">
                                 <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="LowQuality"/>
@@ -336,6 +368,7 @@
                                 </ContextMenu>
                             </Grid.ContextMenu>
                         </Grid>
+                        </Viewbox>
                     </DataTemplate>
                 </ListBox.ItemTemplate>
             </ListBox>
@@ -355,12 +388,12 @@
         </Border>
 
         <!-- ============ 状态栏 ============ -->
-        <Border Grid.Row="3" Grid.ColumnSpan="2" Background="{StaticResource BarBrush}" Padding="12,5">
+        <Border Grid.Row="4" Grid.ColumnSpan="3" Background="{StaticResource BarBrush}" Padding="12,5">
             <DockPanel LastChildFill="True">
                 <!-- 署名常驻右下角，永远可见 -->
-                <TextBlock DockPanel.Dock="Right" Text="作者：Галин · 图标：Ho Wing Own" Foreground="#A8A8B6"
+                <TextBlock DockPanel.Dock="Right" Text="作者：Галин · 图标：Ho Wing Own · 测试：López208" Foreground="#A8A8B6"
                            FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0"
-                           ToolTip="影·筛 · 作者 Галин · 软件图标 Ho Wing Own · MIT License"/>
+                           ToolTip="影·筛 · 作者 Галин · 软件图标 Ho Wing Own · 测试支持 López208 · MIT License"/>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding RemainingText}" Foreground="#FFD479" Margin="12,0,0,0"/>
                 <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" Foreground="#9CC7FF" Margin="12,0,0,0"/>
                 <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis"/>
