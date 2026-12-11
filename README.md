@@ -161,7 +161,7 @@
 | 适应窗口 | `Z` |
 | 100% 原图 | `Enter` |
 | 中心放大 / 缩小 10% | `↑` / `↓` |
-| 像拖动一样移动图片 | `Ctrl + ← / → / ↑ / ↓` |
+| 像拖动一样移动图片（macOS） | `Ctrl + ← / → / ↑ / ↓` |
 | 全屏 / 还原 | `F11` |
 | 撤销 | macOS `⌘Z` / `Ctrl+Z`；Windows `Ctrl+Z` |
 | 打开文件夹 | macOS `⌘O` / `Ctrl+O`；Windows `Ctrl+O` |
