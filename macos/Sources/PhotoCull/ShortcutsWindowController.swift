@@ -83,6 +83,7 @@ final class ShortcutsWindowController: NSWindowController {
                 ("鼠标滚轮", "上下平移"),
                 ("Option + 滚轮", "缩放"),
                 ("Command + 滚轮", "左右平移"),
+                ("Ctrl + ← / → / ↑ / ↓", "像拖动一样移动图片"),
                 ("触控板双指滑动 / 捏合", "平移 / 缩放")
             ]),
             ("浏览", [

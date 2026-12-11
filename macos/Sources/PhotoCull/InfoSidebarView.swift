@@ -12,7 +12,7 @@ final class InfoSidebarView: NSVisualEffectView {
     private let thumbStatusLabel = NSTextField(labelWithString: "")
     private let queueLabel = NSTextField(labelWithString: "")
     private let statusLabel = NSTextField(labelWithString: "")
-    private let creditLabel = NSTextField(labelWithString: "制作：Галин\n软件图标：Ho Wing Own")
+    private let creditLabel = NSTextField(labelWithString: "制作：Галин\n图标：Ho Wing Own · 测试支持：López208")
     private let cancelButton = NSButton(title: "取消复制队列", target: nil, action: nil)
     private let separator = NSBox()
 
@@ -231,7 +231,7 @@ final class InfoSidebarView: NSVisualEffectView {
             y += 14
             let valueHeight: CGFloat = field.lines > 1 ? 32 : 16
             valueLabels[field.key]?.frame = CGRect(x: inset, y: y, width: width, height: valueHeight)
-            y += valueHeight + 7
+            y += valueHeight + 5
         }
 
         let bottomHeight: CGFloat = 158

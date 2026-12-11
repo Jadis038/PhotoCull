@@ -1,6 +1,6 @@
 # 影·筛 / PhotoCull（macOS）技术规格
 
-版本：1.0.4 ｜ 平台：macOS 12+，Apple Silicon ｜ 语言：Swift 5 ｜ UI：AppKit ｜ 构建：SwiftPM + Command Line Tools
+版本：1.0.5 ｜ 平台：macOS 12+，Apple Silicon ｜ 语言：Swift 5 ｜ UI：AppKit ｜ 构建：SwiftPM + Command Line Tools
 
 ---
 
@@ -222,7 +222,7 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 - 缩略图条：`NSCollectionViewFlowLayout` 横向；只实例化可见项；单击选中并显示，双击标记/取消；已标记项降饱和 + 绿色对勾；帧针模式开启时滚动判定当前图，程序化选图带图到针下；左上角显示 🔒 与 ★n。
 - 信息栏：`NSVisualEffectView(.sidebar)`；缺字段显示 “—”；新增「保护」「星级」行。
 - 状态区：右下角显示已筛/待筛、缩略图进度、复制队列与“取消复制队列”按钮。
-- 布局约束：窗口最小 1000×800；顶栏 52pt；缩略图条 190pt；右侧栏 300pt。
+- 布局约束：窗口最小 1000×850；顶栏 52pt；缩略图条默认 190pt、可拖拽 100pt–(窗口高度−212)；右侧栏默认 300pt、可拖拽 240–640pt；两者均可收起。
 
 ---
 
@@ -265,11 +265,11 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 
 ## 13. 自动更新
 
-- `UpdateChecker` 读取 `https://github.com/Jadis038/PhotoCull/releases.atom`（Atom 无匿名 API 限额），只接受 tag 前缀 `macos-` 的 Release；Windows 的 `v1.0.5` 等标签不会命中。
+- `UpdateChecker` 读取 `https://github.com/Jadis038/PhotoCull/releases.atom`（Atom 无匿名 API 限额），只接受 tag 前缀 `macos-` 的 Release；Windows 的 `v1.0.8` 等标签不会命中。
 - Atom 不带资产 URL，按固定命名构造 `https://github.com/<repo>/releases/download/<tag>/PhotoCull-<版本>-macOS-arm64.dmg`。
 - 直连失败自动使用 `https://gh-proxy.com/` 前缀的镜像重试（下载同样支持回退）。
-- macOS Release 以正式版发布；Windows 端 `/releases/latest` 仍返回 `v1.0.5`（macOS tag 不参与版本解析），
-  且 Windows 更新器在 API 无 MSI 时会回退根目录 `latest.json`（v1.0.5 不变），因此不影响 Windows 更新。
+- macOS Release 以正式版发布；Windows 端 `/releases/latest` 仍返回 `v1.0.8`（macOS tag 不参与版本解析），
+  且 Windows 更新器在 API 无 MSI 时会回退根目录 `latest.json`（v1.0.8 不变），因此不影响 Windows 更新。
 - 版本比较按语义化数字（tag `macos-v1.0.2` → 1.0.2）；只有高于当前 `AppInfo.version` 才提示。
 - 用户确认后下载 DMG 到临时目录 → `hdiutil attach` → `ditto` 出 `.app` → 校验新版本 → 用 `/bin/sh` 脚本在应用退出后替换自身并 `open` 重启；失败时恢复旧 `.app`。
 - 设置项“启动时检查 GitHub 更新”默认开启；`--update-check` 无界面检查，`--update-auto` 用于自动化更新测试。
@@ -320,7 +320,30 @@ CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
 - `FileTools.availableCapacity(at:)` 先读 `.volumeAvailableCapacityForImportantUsageKey`；若为 0（exFAT/NTFS 等外接卷常见），回退 `.volumeAvailableCapacityKey`，最后回退 `FileManager.attributesOfFileSystem(.systemFreeSize)`。
 - 不能把 0 当成“没有空间”；实测 exFAT 盘普通可用 714 GB、importantUsage 0，修复后复制正常。
 
-## 15. 已知限制
+## 15. 可调面板与缩略图自适应（1.0.5）
+
+- 右侧信息栏与内容区之间放置 8pt 竖向拖拽条：拖动即改 `sidebarWidthConstraint`，限制 240–640pt；工具栏「详细信息」按钮与分隔线双击可收起 / 恢复；宽度和收起状态写 `UserDefaults`。
+- 缩略图条顶边放置 8pt 横向拖拽条：拖动即改 `stripHeightConstraint`，限制 100pt 到「窗口高度−212」；工具栏「缩略图条」按钮与双击可收起；高度和状态持久化。
+- 缩略图布局改为动态：`itemHeight = max(96, stripHeight−26)`，`itemWidth = max(120, itemHeight×1.12)`；`NSCollectionViewFlowLayout.itemSize`、`sectionInset`、帧针 `itemStride`、两侧留白都按当前尺寸重算。缩略图解码上限从 160px 提高到 320px，放大预览更清晰。
+- 调整窗口大小时对拖拽结果做边界夹取，避免面板吞掉画布。
+- 快捷键新增：Ctrl + ←/→/↑/↓ 调用 `ImageCanvasView.panByStep`，图片按对应方向移动 56pt（等同拖动）。
+
+## 16. 更新源选择（1.0.5）
+
+- 普通环境**默认镜像**：`https://gh-proxy.com/<github-url>` 优先，失败回退 GitHub。
+- 检测到 VPN / 全局代理默认路由（`/sbin/route -n get default` 的 interface 为 `utun*`、`ipsec*`、`ppp*`、`tun*`、`tap*`）时，**GitHub 优先**，失败回退镜像。
+- 检查与下载使用同一顺序；`--update-mirror` 仍可强制只走镜像用于测试；`PHOTOCULL_FORCE_VPN` / `PHOTOCULL_FORCE_NO_VPN` / `PHOTOCULL_MIRROR_BASE` 仅用于自动化测试。
+- 更新检查仍只读 Atom，不依赖匿名 API 限额。
+
+## 17. 制作组
+
+- 制作 / 作者：Галин
+- 软件图标：Ho Wing Own（YSLGOG）
+- 测试支持：López208
+- 开发协作：DeepSeek / GLM 系列 AI
+- 开源许可：MIT
+
+## 18. 已知限制
 
 1. **X3F**（Sigma dp / Polaroid x530）：macOS ImageIO 无 Foveon 解码，无法预览；应用会显示“无法打开这个文件（X3F）”，不会崩溃。
 2. **Mamiya ZD .MEF**：系统只暴露 144×192 内嵌小图，无法全尺寸。

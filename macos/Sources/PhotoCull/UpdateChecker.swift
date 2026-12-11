@@ -38,11 +38,15 @@ final class UpdateChecker {
 
     let repository = "Jadis038/PhotoCull"
     let currentVersion = AppInfo.version
-    private let mirrorPrefix = "https://gh-proxy.com/"
+    private var mirrorPrefix: String {
+        ProcessInfo.processInfo.environment["PHOTOCULL_MIRROR_BASE"] ?? "https://gh-proxy.com/"
+    }
     /// --update-auto：无人值守下载/安装（自动化测试用）
     var autoUpdateMode = false
-    /// --update-mirror：强制走 gh-proxy 镜像（镜像回退测试用）
+    /// --update-mirror：强制只走 gh-proxy 镜像（测试用）
     var forceMirrorOnly = false
+    /// 内部/测试：强制只走 GitHub 直连
+    var forceDirectOnly = false
 
     private let session: URLSession
     private var activeDownloader: UpdateDownloader?
@@ -64,8 +68,20 @@ final class UpdateChecker {
         _ = includePrerelease
         let stamp = Int(Date().timeIntervalSince1970 * 1000)
         let primary = URL(string: "https://github.com/\(repository)/releases.atom?t=\(stamp)")!
-        let mirror = URL(string: "\(mirrorPrefix)https://github.com/\(repository)/releases.atom")!
-        fetchAtom(urls: [primary, mirror], completion: completion)
+        let mirror = URL(string: "\(mirrorPrefix)\(primary.absoluteString)")!
+        let preferMirror = self.preferMirror
+        let urls = preferMirror ? [mirror, primary] : [primary, mirror]
+        Log.info("更新检查：VPN=\(NetworkEnvironment.isVPNLikely())，优先=\(preferMirror ? "镜像" : "GitHub")")
+        fetchAtom(urls: urls, completion: completion)
+    }
+
+    var preferMirror: Bool {
+        if forceMirrorOnly { return true }
+        if forceDirectOnly { return false }
+        let env = ProcessInfo.processInfo.environment
+        if env["PHOTOCULL_FORCE_VPN"] == "1" { return false }
+        if env["PHOTOCULL_FORCE_NO_VPN"] == "1" { return true }
+        return !NetworkEnvironment.isVPNLikely()
     }
 
     private func fetchAtom(urls: [URL],
@@ -177,8 +193,17 @@ final class UpdateChecker {
         let destination = directory.appendingPathComponent(release.assetName)
         let mirrorURL = URL(string: "\(mirrorPrefix)\(release.downloadURL.absoluteString)")
         var urls: [URL] = []
-        if !forceMirrorOnly { urls.append(release.downloadURL) }
-        if let mirrorURL { urls.append(mirrorURL) }
+        if forceMirrorOnly {
+            if let mirrorURL { urls = [mirrorURL] }
+        } else if forceDirectOnly {
+            urls = [release.downloadURL]
+        } else if preferMirror, let mirrorURL {
+            urls = [mirrorURL, release.downloadURL]
+        } else {
+            urls = [release.downloadURL]
+            if let mirrorURL { urls.append(mirrorURL) }
+        }
+        Log.info("更新下载：优先=\(forceMirrorOnly ? "镜像" : (preferMirror ? "镜像" : "GitHub"))")
         let downloader = UpdateDownloader()
         activeDownloader = downloader
         downloader.start(urls: urls, destination: destination, progress: progress) { [weak self] result in
@@ -319,6 +344,7 @@ final class UpdateChecker {
         }
         switch result {
         case .success(let release?):
+            print("更新源：\(checker.preferMirror ? "镜像优先" : "GitHub 优先（VPN）")")
             print("当前版本：\(checker.currentVersion)")
             print("发现新版本：\(release.version)")
             print("安装包：\(release.assetName)")

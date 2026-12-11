@@ -8,13 +8,14 @@ enum AppInfo {
     /// 用户可见名称使用 U+00B7 中间点
     static let name = "影·筛"
     static let latinName = "PhotoCull"
-    static let version = "1.0.4"
+    static let version = "1.0.5"
     static let build = "1"
     static let bundleIdentifier = "com.jadis038.photocull"
     static let copyright = "© 2026 Галин 与影·筛贡献者"
     static let aiCredit = "由 DeepSeek / GLM 系列 AI 协作开发"
     static let author = "Галин"
     static let iconCredit = "图标：Ho Wing Own（YSLGOG）"
+    static let testCredit = "测试支持：López208"
 
     /// 数据目录：~/Library/Application Support/影·筛
     /// 可用环境变量 YING_SHAI_DATA 覆盖（自动化测试用）

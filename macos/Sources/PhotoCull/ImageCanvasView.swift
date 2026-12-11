@@ -375,6 +375,11 @@ final class ImageCanvasView: NSView {
         NSCursor.openHand.set()
     }
 
+    /// Ctrl + 方向键：像拖动一样按方向移动图片
+    func panByStep(dx: CGFloat, dy: CGFloat) {
+        panBy(dx: dx, dy: dy)
+    }
+
     private func panBy(dx: CGFloat, dy: CGFloat) {
         guard image != nil else { return }
         var next = pan

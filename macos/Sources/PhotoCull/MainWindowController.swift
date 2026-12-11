@@ -50,7 +50,14 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private let counterLabel = NSTextField(labelWithString: "已筛 0 / 共 0")
     private let settingsButton = NSButton(title: "", target: nil, action: nil)
     private let needleCheckbox = NSButton(checkboxWithTitle: "帧针模式", target: nil, action: nil)
+    private let sidebarToggleButton = NSButton(title: "", target: nil, action: nil)
+    private let stripToggleButton = NSButton(title: "", target: nil, action: nil)
     private let shortcutsButton = NSButton(title: "", target: nil, action: nil)
+    private let sidebarResizer = EdgeResizerView(axis: .vertical)
+    private let stripResizer = EdgeResizerView(axis: .horizontal)
+    private let stripTopLine = NSBox()
+    private var sidebarWidthConstraint: NSLayoutConstraint!
+    private var stripHeightConstraint: NSLayoutConstraint!
     private var shortcutsWindowController: ShortcutsWindowController?
 
     var canvasImageForTesting: CGImage? { canvas.image }
@@ -73,7 +80,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             defer: false
         )
         window.title = AppInfo.name
-        window.minSize = NSSize(width: 1000, height: 800)
+        window.minSize = NSSize(width: 1000, height: 850)
         window.isReleasedWhenClosed = false
         window.center()
         super.init(window: window)
@@ -164,11 +171,24 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         shortcutsButton.target = self
         shortcutsButton.action = #selector(shortcutsPressed)
 
+        sidebarToggleButton.bezelStyle = .rounded
+        sidebarToggleButton.image = NSImage(systemSymbolName: "sidebar.right", accessibilityDescription: "详细信息")
+            ?? NSImage(systemSymbolName: "info.circle", accessibilityDescription: "详细信息")
+        sidebarToggleButton.toolTip = "显示 / 收起详细信息栏"
+        sidebarToggleButton.target = self
+        sidebarToggleButton.action = #selector(sidebarTogglePressed)
+
+        stripToggleButton.bezelStyle = .rounded
+        stripToggleButton.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "缩略图条")
+        stripToggleButton.toolTip = "显示 / 收起下方缩略图条"
+        stripToggleButton.target = self
+        stripToggleButton.action = #selector(stripTogglePressed)
+
         let spacer = NSView()
         spacer.translatesAutoresizingMaskIntoConstraints = false
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
 
-        let stack = NSStackView(views: [openButton, folderLabel, spacer, sortPopup, orderButton, modeControl, needleCheckbox, undoButton, counterLabel, shortcutsButton, settingsButton])
+        let stack = NSStackView(views: [openButton, folderLabel, spacer, sortPopup, orderButton, modeControl, needleCheckbox, undoButton, counterLabel, sidebarToggleButton, stripToggleButton, shortcutsButton, settingsButton])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.orientation = .horizontal
         stack.alignment = .centerY
@@ -199,10 +219,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         rootView.addSubview(sidebar)
         sidebar.onCancelQueue = { [weak self] in self?.session.cancelAllOperations() }
 
-        let stripTopLine = NSBox()
         stripTopLine.boxType = .separator
         stripTopLine.translatesAutoresizingMaskIntoConstraints = false
         rootView.addSubview(stripTopLine)
+
+        sidebarResizer.translatesAutoresizingMaskIntoConstraints = false
+        stripResizer.translatesAutoresizingMaskIntoConstraints = false
+        rootView.addSubview(sidebarResizer)
+        rootView.addSubview(stripResizer)
+
+        sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 300)
+        stripHeightConstraint = strip.heightAnchor.constraint(equalToConstant: 190)
 
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: rootView.topAnchor),
@@ -218,12 +245,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             sidebar.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             sidebar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
             sidebar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 300),
+            sidebarWidthConstraint,
 
             strip.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             strip.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor),
             strip.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
-            strip.heightAnchor.constraint(equalToConstant: 190),
+            stripHeightConstraint,
 
             stripTopLine.leadingAnchor.constraint(equalTo: strip.leadingAnchor),
             stripTopLine.trailingAnchor.constraint(equalTo: strip.trailingAnchor),
@@ -233,8 +260,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             canvas.topAnchor.constraint(equalTo: topBar.bottomAnchor),
             canvas.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             canvas.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor),
-            canvas.bottomAnchor.constraint(equalTo: strip.topAnchor)
+            canvas.bottomAnchor.constraint(equalTo: strip.topAnchor),
+
+            sidebarResizer.centerXAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            sidebarResizer.topAnchor.constraint(equalTo: topBar.bottomAnchor),
+            sidebarResizer.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+            sidebarResizer.widthAnchor.constraint(equalToConstant: 8),
+
+            stripResizer.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+            stripResizer.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor),
+            stripResizer.centerYAnchor.constraint(equalTo: strip.topAnchor),
+            stripResizer.heightAnchor.constraint(equalToConstant: 8)
         ])
+        configurePaneResizing()
 
         canvas.onZoomReachedFull = { [weak self] in
             self?.requestFullIfNeeded()
@@ -537,6 +575,109 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
                                     accessibilityDescription: AppSettings.shared.sortOrder.label)
     }
 
+    // MARK: - 侧栏 / 缩略图条布局
+
+    private var maxSidebarWidth: CGFloat {
+        let width = window?.contentView?.bounds.width ?? 1360
+        return max(320, min(640, width - 360))
+    }
+
+    private var maxStripHeight: CGFloat {
+        let height = window?.contentView?.bounds.height ?? 900
+        return max(160, height - 52 - 160)
+    }
+
+    private func clamp(_ value: CGFloat, _ lower: CGFloat, _ upper: CGFloat) -> CGFloat {
+        min(upper, max(lower, value))
+    }
+
+    private func configurePaneResizing() {
+        let settings = AppSettings.shared
+        let width = clamp(CGFloat(settings.sidebarWidth), 240, maxSidebarWidth)
+        let height = clamp(CGFloat(settings.stripHeight), 100, maxStripHeight)
+        sidebarWidthConstraint.constant = settings.sidebarCollapsed ? 0 : width
+        stripHeightConstraint.constant = settings.stripCollapsed ? 0 : height
+        sidebar.isHidden = settings.sidebarCollapsed
+        strip.isHidden = settings.stripCollapsed
+        sidebarResizer.isHidden = settings.sidebarCollapsed
+        stripResizer.isHidden = settings.stripCollapsed
+        stripTopLine.isHidden = settings.stripCollapsed
+        updatePaneButtonTints()
+
+        sidebarResizer.onDrag = { [weak self] delta in
+            guard let self, !self.sidebar.isHidden else { return }
+            let newWidth = self.clamp(self.sidebarWidthConstraint.constant - delta, 240, self.maxSidebarWidth)
+            self.sidebarWidthConstraint.constant = newWidth
+            self.rootView.layoutSubtreeIfNeeded()
+        }
+        sidebarResizer.onEnd = { [weak self] in
+            guard let self, !self.sidebar.isHidden else { return }
+            AppSettings.shared.sidebarWidth = Double(self.sidebarWidthConstraint.constant)
+        }
+        sidebarResizer.onDoubleClick = { [weak self] in
+            self?.setSidebarCollapsed(true)
+        }
+
+        stripResizer.onDrag = { [weak self] delta in
+            guard let self, !self.strip.isHidden else { return }
+            let newHeight = self.clamp(self.stripHeightConstraint.constant + delta, 100, self.maxStripHeight)
+            self.stripHeightConstraint.constant = newHeight
+            self.rootView.layoutSubtreeIfNeeded()
+        }
+        stripResizer.onEnd = { [weak self] in
+            guard let self, !self.strip.isHidden else { return }
+            AppSettings.shared.stripHeight = Double(self.stripHeightConstraint.constant)
+        }
+        stripResizer.onDoubleClick = { [weak self] in
+            self?.setStripCollapsed(true)
+        }
+    }
+
+    private func updatePaneButtonTints() {
+        sidebarToggleButton.contentTintColor = sidebar.isHidden ? NSColor.secondaryLabelColor : NSColor.controlAccentColor
+        stripToggleButton.contentTintColor = strip.isHidden ? NSColor.secondaryLabelColor : NSColor.controlAccentColor
+    }
+
+    private func setSidebarCollapsed(_ collapsed: Bool) {
+        AppSettings.shared.sidebarCollapsed = collapsed
+        if collapsed {
+            sidebarWidthConstraint.constant = 0
+            sidebar.isHidden = true
+            sidebarResizer.isHidden = true
+        } else {
+            sidebar.isHidden = false
+            sidebarWidthConstraint.constant = clamp(CGFloat(AppSettings.shared.sidebarWidth), 240, maxSidebarWidth)
+            sidebarResizer.isHidden = false
+        }
+        updatePaneButtonTints()
+        rootView.layoutSubtreeIfNeeded()
+    }
+
+    private func setStripCollapsed(_ collapsed: Bool) {
+        AppSettings.shared.stripCollapsed = collapsed
+        if collapsed {
+            stripHeightConstraint.constant = 0
+            strip.isHidden = true
+            stripResizer.isHidden = true
+            stripTopLine.isHidden = true
+        } else {
+            strip.isHidden = false
+            stripHeightConstraint.constant = clamp(CGFloat(AppSettings.shared.stripHeight), 100, maxStripHeight)
+            stripResizer.isHidden = false
+            stripTopLine.isHidden = false
+        }
+        updatePaneButtonTints()
+        rootView.layoutSubtreeIfNeeded()
+    }
+
+    @objc private func sidebarTogglePressed() {
+        setSidebarCollapsed(!sidebar.isHidden)
+    }
+
+    @objc private func stripTogglePressed() {
+        setStripCollapsed(!strip.isHidden)
+    }
+
     // MARK: - 快捷键
 
     private func setupShortcuts() {
@@ -555,6 +696,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             return event
         }
         if flags.contains(.control) {
+            switch event.keyCode {
+            case 123:
+                canvas.panByStep(dx: -56, dy: 0)
+                return nil
+            case 124:
+                canvas.panByStep(dx: 56, dy: 0)
+                return nil
+            case 126:
+                canvas.panByStep(dx: 0, dy: 56)
+                return nil
+            case 125:
+                canvas.panByStep(dx: 0, dy: -56)
+                return nil
+            default:
+                break
+            }
             if characters == "z" {
                 session.undo()
                 return nil
@@ -706,6 +863,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         开源照片筛选工具 · 复制到「筛选」而不动原文件
 
         作者：\(AppInfo.author)
+        \(AppInfo.testCredit)
         \(AppInfo.aiCredit)
         主代码许可：MIT
         RAW 解码：macOS ImageIO 系统框架
@@ -743,6 +901,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         true
+    }
+
+    func windowDidResize(_ notification: Notification) {
+        guard !sidebar.isHidden else {
+            if !strip.isHidden {
+                stripHeightConstraint.constant = clamp(stripHeightConstraint.constant, 100, maxStripHeight)
+            }
+            return
+        }
+        sidebarWidthConstraint.constant = clamp(sidebarWidthConstraint.constant, 240, maxSidebarWidth)
+        if !strip.isHidden {
+            stripHeightConstraint.constant = clamp(stripHeightConstraint.constant, 100, maxStripHeight)
+        }
+        rootView.layoutSubtreeIfNeeded()
     }
 
     func windowWillClose(_ notification: Notification) {

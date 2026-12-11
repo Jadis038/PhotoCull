@@ -139,6 +139,7 @@ final class ThumbnailStripView: NSView {
         self.items = items
         selectedIndex = -1
         emptyLabel.isHidden = !items.isEmpty
+        updateItemMetrics()
         updateLayoutInsets()
         updateCollectionFrame()
         collectionView.reloadData()
@@ -155,10 +156,28 @@ final class ThumbnailStripView: NSView {
         return max(1, value > 1 ? value : bounds.width)
     }
 
+    /// 缩略图随下方条高度自适应；宽度保持接近 1.12:1 的卡片比例
+    private var itemHeight: CGFloat {
+        max(96, bounds.height - 26)
+    }
+
+    private var itemWidth: CGFloat {
+        max(120, itemHeight * 1.12)
+    }
+
     /// 帧针模式下左右留出半屏空白，保证第一张和最后一张也能滚到正中央
     private var sideInset: CGFloat {
         guard needleEnabled else { return 10 }
-        return max(10, (viewportWidth - 176) / 2)
+        return max(10, (viewportWidth - itemWidth) / 2)
+    }
+
+    private func updateItemMetrics() {
+        let size = NSSize(width: itemWidth, height: itemHeight)
+        if abs(flowLayout.itemSize.width - size.width) > 0.5 ||
+            abs(flowLayout.itemSize.height - size.height) > 0.5 {
+            flowLayout.itemSize = size
+            flowLayout.invalidateLayout()
+        }
     }
 
     private func updateLayoutInsets() {
@@ -170,15 +189,16 @@ final class ThumbnailStripView: NSView {
     }
 
     private func updateCollectionFrame() {
-        let height = max(bounds.height, 174)
+        let height = max(bounds.height, itemHeight + 16)
         let side = sideInset
-        let content = side * 2 + CGFloat(items.count) * 176 + CGFloat(max(0, items.count - 1)) * 8
+        let content = side * 2 + CGFloat(items.count) * itemWidth + CGFloat(max(0, items.count - 1)) * 8
         let width = max(viewportWidth, content)
         collectionView.frame = NSRect(x: 0, y: 0, width: width, height: height)
     }
 
     override func layout() {
         super.layout()
+        updateItemMetrics()
         updateLayoutInsets()
         updateCollectionFrame()
         collectionView.layoutSubtreeIfNeeded()
@@ -230,8 +250,8 @@ final class ThumbnailStripView: NSView {
         }
     }
 
-    private var itemStride: CGFloat { 184 }
-    private var itemCenterOffset: CGFloat { 88 }
+    private var itemStride: CGFloat { itemWidth + 8 }
+    private var itemCenterOffset: CGFloat { itemWidth / 2 }
 
     private func itemCenterX(_ index: Int) -> CGFloat {
         sideInset + CGFloat(index) * itemStride + itemCenterOffset
