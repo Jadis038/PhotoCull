@@ -1,9 +1,9 @@
-﻿# PhotoCull（影·筛）
+# PhotoCull（影·筛）
 
 > Windows 图片快速筛选工具：一次打开几千张 RAW，单击查看、双击标记，选中的图自动复制进「筛选」文件夹。
 > 应用名「影·筛」（中间是 U+00B7 间隔号），PhotoCull 是本仓库/发行名。**Windows 与 macOS 双平台**：macOS 版源码与构建说明见 [macos/](macos/)。
 
-[![Release](https://img.shields.io/badge/release-v1.0.7-blue)](../../releases/latest)
+[![Release](https://img.shields.io/badge/release-v1.0.10-blue)](../../releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2021H2%2B%20x64-lightgrey)](#系统要求)
 
@@ -22,7 +22,7 @@
 
 - 每用户安装到 `%LOCALAPPDATA%\Programs\影·筛`，**免管理员权限**；
 - 静默安装 `msiexec /i PhotoCull-Setup-x.x.x.msi /qn`；
-- **自动更新**：每次启动自动检查 GitHub Releases，有新版本会弹窗提示，同意后自动下载并安装（直连失败自动走镜像）；
+- **自动更新**：每次启动自动检查 GitHub Releases，有新版本会弹窗提示，同意后自动下载并安装（默认走镜像；镜像失败或检测到 VPN 时走 GitHub 直连）；
 - 卸载不删图片、不删「筛选」、不删索引与缓存；
 - 无签名证书时 SmartScreen 提示"未知发布者"——点「更多信息 → 仍要运行」即可；
 - 启动时自动把本程序的输入法切到英文（半角），只为不打断快捷键操作，不改系统全局输入法。

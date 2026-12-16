@@ -1,5 +1,5 @@
 {
-    "tag":  "v1.0.8",
-    "notes":  "v1.0.8：Enter 放大到 100%、Z 适配窗口、0 清除星标、↑↓ 固定中心缩放、F11 全屏、S 保护锁定、数字标星、快捷键说明窗口；修复 Z8 100% 花屏；缩略图提速。",
-    "msi":  "https://github.com/Jadis038/PhotoCull/releases/download/v1.0.8/PhotoCull-Setup-1.0.8.msi"
+  "tag": "v1.0.10",
+  "notes": "v1.0.10：可调布局（信息栏宽度 / 缩略图条高度，均可收起，缩略图等比自适应）；Ctrl+方向键平移大图；帧针模式支持键盘选图并保持预览图在针下（含连续按键）；Enter 放大到 100%、Z 适配窗口、0 清除星标、F11 全屏、S 保护锁定、数字 1~5 标星；测试支持：López208；更新逻辑改为镜像优先（镜像失败或检测到 VPN 时直连 GitHub）；修复缩放跳变与偏移；启动切换英文输入法。",
+  "msi": "https://github.com/Jadis038/PhotoCull/releases/download/v1.0.10/PhotoCull-Setup-1.0.10.msi"
 }
