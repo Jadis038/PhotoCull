@@ -15,10 +15,20 @@ final class AppSettings {
             Keys.rememberLastFolder: true,
             Keys.restoreLastSession: false,
             Keys.checkForUpdates: true,
+            Keys.frameNeedleEnabled: true,
             Keys.decodeConcurrency: 0,
             Keys.cacheLimitGB: 5.0,
-            Keys.lastFolderPath: ""
+            Keys.lastFolderPath: "",
+            Keys.sidebarWidth: 300.0,
+            Keys.stripHeight: 190.0,
+            Keys.sidebarCollapsed: false,
+            Keys.stripCollapsed: false
         ])
+        // 1.0.3：帧针模式首次出现时默认开启；旧配置没有版本号，视为旧版。
+        if defaults.integer(forKey: Keys.settingsVersion) < 2 {
+            defaults.set(true, forKey: Keys.frameNeedleEnabled)
+            defaults.set(2, forKey: Keys.settingsVersion)
+        }
     }
 
     private enum Keys {
@@ -28,9 +38,15 @@ final class AppSettings {
         static let rememberLastFolder = "rememberLastFolder"
         static let restoreLastSession = "restoreLastSession"
         static let checkForUpdates = "checkForUpdates"
+        static let frameNeedleEnabled = "frameNeedleEnabled"
+        static let settingsVersion = "settingsVersion"
         static let decodeConcurrency = "decodeConcurrency"
         static let cacheLimitGB = "cacheLimitGB"
         static let lastFolderPath = "lastFolderPath"
+        static let sidebarWidth = "sidebarWidth"
+        static let stripHeight = "stripHeight"
+        static let sidebarCollapsed = "sidebarCollapsed"
+        static let stripCollapsed = "stripCollapsed"
     }
 
     var operationMode: OperationMode {
@@ -58,6 +74,11 @@ final class AppSettings {
         set { defaults.set(newValue, forKey: Keys.restoreLastSession) }
     }
 
+    var frameNeedleEnabled: Bool {
+        get { defaults.bool(forKey: Keys.frameNeedleEnabled) }
+        set { defaults.set(newValue, forKey: Keys.frameNeedleEnabled) }
+    }
+
     var checkForUpdates: Bool {
         get { defaults.bool(forKey: Keys.checkForUpdates) }
         set { defaults.set(newValue, forKey: Keys.checkForUpdates) }
@@ -72,6 +93,26 @@ final class AppSettings {
     var cacheLimitGB: Double {
         get { defaults.double(forKey: Keys.cacheLimitGB) }
         set { defaults.set(newValue, forKey: Keys.cacheLimitGB) }
+    }
+
+    var sidebarWidth: Double {
+        get { defaults.double(forKey: Keys.sidebarWidth) }
+        set { defaults.set(newValue, forKey: Keys.sidebarWidth) }
+    }
+
+    var stripHeight: Double {
+        get { defaults.double(forKey: Keys.stripHeight) }
+        set { defaults.set(newValue, forKey: Keys.stripHeight) }
+    }
+
+    var sidebarCollapsed: Bool {
+        get { defaults.bool(forKey: Keys.sidebarCollapsed) }
+        set { defaults.set(newValue, forKey: Keys.sidebarCollapsed) }
+    }
+
+    var stripCollapsed: Bool {
+        get { defaults.bool(forKey: Keys.stripCollapsed) }
+        set { defaults.set(newValue, forKey: Keys.stripCollapsed) }
     }
 
     var lastFolderPath: String {

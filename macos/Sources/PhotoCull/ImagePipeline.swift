@@ -398,7 +398,7 @@ final class DecodeScheduler {
             if image == nil, !task.cancelled {
                 switch task.kind {
                 case .thumb:
-                    image = ImageDecoder.thumbnail(url: task.url, maxPixel: 160, preferEmbedded: true)
+                    image = ImageDecoder.thumbnail(url: task.url, maxPixel: 320, preferEmbedded: true)
                 case .preview:
                     image = ImageDecoder.thumbnail(url: task.url, maxPixel: 2048, preferEmbedded: false)
                 case .full:
