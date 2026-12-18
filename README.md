@@ -8,7 +8,7 @@
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Apple%20Silicon-lightgrey)](#下载)
 
-**制作 / 作者：Галин** ｜ **软件图标：Ho Wing Own** ｜ **测试支持：López208** ｜ **开发协作：DeepSeek / GLM 系列 AI**
+**制作 / 作者：Галин** ｜ **软件图标：Ho Wing Own** ｜ **测试支持：López208** ｜ **开发协作：DeepSeek / GLM / Gemini 系列 AI**
 
 ---
 
@@ -85,11 +85,11 @@
 
 ## 界面
 
-![macOS 主界面](macos/docs/images/main-window.png)
+![Windows v1.1.0 暗房主界面](docs/images/main-window.png)
 
-![保护与星级](macos/docs/images/lock-stars.png)
+![保护锁定与星级标注](docs/images/lock-stars.png)
 
-![快捷键说明](macos/docs/images/shortcuts.png)
+![快捷键说明窗口](docs/images/shortcuts.png)
 
 ---
 
@@ -301,7 +301,7 @@ latest.json          Windows 更新兜底元数据
 - **制作 / 作者**：Галин
 - **软件图标**：Ho Wing Own（YSLGOG）
 - **测试支持**：López208
-- **开发协作**：DeepSeek / GLM 系列 AI
+- **开发协作**：DeepSeek / GLM / Gemini 系列 AI
 - **开源许可**：MIT
 
 ## 许可与署名
@@ -310,6 +310,6 @@ latest.json          Windows 更新兜底元数据
 - Windows RAW 解码使用 [LibRaw](https://www.libraw.org/)（LGPL-2.1 / CDDL-1.0 双许可，动态链接，未修改源码）；完整声明见 `native/libraw/THIRD-PARTY-NOTICES.txt`。
 - macOS 使用系统 ImageIO，无第三方 RAW 运行时。
 - 软件图标：**Ho Wing Own（YSLGOG）**，版权归原作者。
-- 作者 / Author：**Галин**；开发协作：Галин 与 DeepSeek / GLM 系列 AI。
+- 作者 / Author：**Галин**；开发协作：Галин 与 DeepSeek / GLM / Gemini 系列 AI。
 
 > 本仓库提及的 Nikon、Canon、Sony、Fujifilm、Olympus、Panasonic、Pentax、Leica、Hasselblad、DJI、Samsung、Apple、Microsoft 等品牌与商标归各自权利人所有；提及仅用于说明兼容性，无隶属或背书关系。
