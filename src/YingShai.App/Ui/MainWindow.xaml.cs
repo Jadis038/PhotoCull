@@ -139,6 +139,11 @@ public partial class MainWindow : Window
         StartWarmupSweep();
         ScheduleTakenTimeFill();
         if (_mode == ZoomMode.Fit) ApplyFit();
+        if (PlayheadModeToggle?.IsChecked == true && _vm.Current != null)
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_vm.Current != null) SyncNeedleToItem(_vm.Current);
+            }), DispatcherPriority.Loaded);
     }
 
     /// <summary>如果用户按拍摄时间排序，先补一次拍摄时间（只 open 不解码，2000 张约 2~4 秒）。</summary>
@@ -724,22 +729,27 @@ public partial class MainWindow : Window
         if (on)
         {
             _needleAnchored = true;
-            SetNeedleVisual(ThumbList.ActualWidth / 2);
+            double vp = _thumbScroll.ViewportWidth > 10 ? _thumbScroll.ViewportWidth : ThumbList.ActualWidth;
+            SetNeedleVisual(vp / 2);
             _thumbScroll.ScrollChanged += OnThumbScrollChanged;
-            UpdatePlayhead();
+            if (_vm.Current != null) SyncNeedleToItem(_vm.Current);
+            else UpdatePlayhead();
         }
     }
 
     private void OnThumbScrollChanged(object sender, ScrollChangedEventArgs e)
     {
         if (e.HorizontalChange == 0 && e.ViewportWidthChange == 0) return;
-        // 注意：ScrollToHorizontalOffset 是延迟生效的，ScrollChanged 可能晚于 _needleAnchored=false 到达；
-        // 程序化滚动期间（_needleSync）不许走"用户滚动→重新锚定"分支，否则针会被拽回中线。
-        if (!_needleAnchored && !_needleSync)
+        // 注意：ScrollToHorizontalOffset 是延迟生效的，程序化滚动期间（_needleSync）完全忽略，
+        // 避免延迟到达的 ScrollChanged 误判为用户滚动或触发 UpdatePlayhead 把当前图拽走。
+        if (_needleSync) return;
+        if (!_needleAnchored)
         {
             // 帧针此前"贴在当前图上"：用户一滚动，针回到中线，恢复判定
             _needleAnchored = true;
-            SetNeedleVisual(ThumbList.ActualWidth / 2);
+            var sv = _thumbScroll ??= FindScrollViewer(ThumbList);
+            double vp = sv != null && sv.ViewportWidth > 10 ? sv.ViewportWidth : ThumbList.ActualWidth;
+            SetNeedleVisual(vp / 2);
         }
         UpdatePlayhead();
     }
@@ -753,10 +763,17 @@ public partial class MainWindow : Window
 
         var sv = _thumbScroll ??= FindScrollViewer(ThumbList);
         if (sv == null) return;
-        double center = sv.HorizontalOffset + sv.ViewportWidth / 2;
-        int idx = (int)(center / ThumbItemWidth());
-        idx = Math.Clamp(idx, 0, n - 1);
-        var item = Session.Items[idx];
+        double vp = sv.ViewportWidth > 10 ? sv.ViewportWidth : ThumbList.ActualWidth;
+        // 优先按已实例化缩略图容器的真实视觉坐标命中中线（不受 VirtualizingStackPanel 估算平均宽度滞后影响）
+        ImageItem? item = FindRealizedItemAtX(vp / 2);
+        if (item == null)
+        {
+            double w = ThumbItemWidth();
+            if (w <= 10) return;
+            double center = sv.HorizontalOffset + vp / 2;
+            int idx = Math.Clamp((int)Math.Floor(center / w), 0, n - 1);
+            item = Session.Items[idx];
+        }
         if (!ReferenceEquals(Session.Current, item))
         {
             // 这个选图是"滚动带动"的：回调里不要再把列表滚回去（会跟用户拖动打架）
@@ -766,21 +783,91 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>在当前视口已实例化的少量容器中（约 8~15 个）查找视觉上位于 xInThumbList 处的图片。</summary>
+    private ImageItem? FindRealizedItemAtX(double xInThumbList)
+    {
+        var panel = FindItemsPanel(ThumbList);
+        if (panel == null) return null;
+        ImageItem? nearest = null;
+        double bestDist = double.MaxValue;
+        int count = VisualTreeHelper.GetChildrenCount(panel);
+        for (int i = 0; i < count; i++)
+        {
+            if (VisualTreeHelper.GetChild(panel, i) is not ListBoxItem lbi || lbi.ActualWidth <= 10) continue;
+            if (lbi.DataContext is not ImageItem it) continue;
+            try
+            {
+                var p = lbi.TransformToAncestor(ThumbList).Transform(new Point(0, 0));
+                double left = p.X, right = p.X + lbi.ActualWidth;
+                if (xInThumbList >= left && xInThumbList <= right) return it;
+                double dist = Math.Abs((left + right) / 2 - xInThumbList);
+                if (dist < bestDist) { bestDist = dist; nearest = it; }
+            }
+            catch { }
+        }
+        return nearest;
+    }
+
+    private static Panel? FindItemsPanel(DependencyObject root)
+    {
+        int n = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Panel p && p.IsItemsHost) return p;
+            var found = FindItemsPanel(child);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private double? GetRealizedItemCenterX(ImageItem item)
+    {
+        if (ThumbList.ItemContainerGenerator.ContainerFromItem(item) is not ListBoxItem lbi || lbi.ActualWidth <= 10)
+            return null;
+        try
+        {
+            return lbi.TransformToAncestor(ThumbList).Transform(new Point(lbi.ActualWidth / 2, 0)).X;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// 获取当前缩略图条目的真实像素宽度。
+    /// 绝不限于前 40 项（虚拟化滚过第 40 张后前 40 项容器已回收为 null，若回退到 168 会导致帧针严重错位）。
+    /// </summary>
     private double ThumbItemWidth()
     {
-        int n = Math.Min(Session.Items.Count, 40);
-        for (int i = 0; i < n; i++)
-            if (ThumbList.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem c && c.ActualWidth > 10)
-                return c.ActualWidth;
-        return ThumbItemWidthDefault;
+        // 1) 优先取当前项的已实例化容器（O(1)，任意索引都有效）
+        if (_vm.Current != null &&
+            ThumbList.ItemContainerGenerator.ContainerFromItem(_vm.Current) is ListBoxItem curBox &&
+            curBox.ActualWidth > 10)
+            return curBox.ActualWidth;
+
+        // 2) 再查当前可视面板里任意一个已实例化容器
+        var panel = FindItemsPanel(ThumbList);
+        if (panel != null)
+        {
+            int count = VisualTreeHelper.GetChildrenCount(panel);
+            for (int i = 0; i < count; i++)
+                if (VisualTreeHelper.GetChild(panel, i) is ListBoxItem c && c.ActualWidth > 10)
+                    return c.ActualWidth;
+        }
+
+        // 3) 兜底与 ThumbSizeConverter 保持完全一致的整像素公式
+        double est = ThumbList.ActualHeight > 20
+            ? ThumbSizeConverter.ComputeWidth(ThumbList.ActualHeight)
+            : ThumbItemWidthDefault;
+        return est > 10 ? est : ThumbItemWidthDefault;
     }
 
     /// <summary>
     /// 帧针模式下：把指定图片带到帧针。
-    /// 优先滚动让它居中（帧针停在中线，判定继续）；如果在起点/终点无法居中（目标被夹到边界），
-    /// 则把帧针"画"到该图片所在位置并暂停判定，用户一滚动就恢复中线判定。
+    /// 优先用该项已实例化容器的真实视觉坐标计算精确滚动量（不受虚拟化估算宽度滞后影响）；
+    /// 若跨屏大跳尚未实例化，先滚到估算位置并在布局完成后做一次精确对齐。
+    /// 在起点/终点无法居中时，把帧针画到该图片所在位置并暂停判定，用户一滚动即恢复中线判定。
     /// </summary>
-    private void SyncNeedleToItem(ImageItem item)
+    private void SyncNeedleToItem(ImageItem item, bool allowRefine = true)
     {
         if (PlayheadModeToggle?.IsChecked != true || item == null) return;
         // 重入防护：本方法内的 SetCurrent 会同步回调 OnCurrentChanged → 又进来一层
@@ -792,26 +879,64 @@ public partial class MainWindow : Window
             if (sv == null) return;
             int idx = Session.Items.IndexOf(item);
             if (idx < 0) return;
+            double vp = sv.ViewportWidth > 10 ? sv.ViewportWidth : ThumbList.ActualWidth;
             double w = ThumbItemWidth();
-            double itemCenter = idx * w + w / 2;
-            double maxOffset = Math.Max(0, sv.ExtentWidth - sv.ViewportWidth);
-            double desired = itemCenter - sv.ViewportWidth / 2;
             ArmNeedleSyncGuard();
 
-            if (desired >= 0 && desired <= maxOffset)
+            var realizedCenter = GetRealizedItemCenterX(item);
+            if (realizedCenter.HasValue)
             {
-                _needleAnchored = true;
-                SetNeedleVisual(sv.ViewportWidth / 2);
-                sv.ScrollToHorizontalOffset(desired);
+                double maxOffset = Math.Max(0, sv.ExtentWidth - vp);
+                double desired = sv.HorizontalOffset + (realizedCenter.Value - vp / 2);
+                if (desired >= 0 && desired <= maxOffset)
+                {
+                    _needleAnchored = true;
+                    SetNeedleVisual(vp / 2);
+                    if (Math.Abs(desired - sv.HorizontalOffset) > 0.5)
+                        sv.ScrollToHorizontalOffset(desired);
+                }
+                else
+                {
+                    double clamped = Math.Clamp(desired, 0, maxOffset);
+                    if (Math.Abs(clamped - sv.HorizontalOffset) > 0.5)
+                        sv.ScrollToHorizontalOffset(clamped);
+                    _needleAnchored = false;
+                    double finalX = realizedCenter.Value - (clamped - sv.HorizontalOffset);
+                    SetNeedleVisual(finalX);
+                    YingShai.Core.Util.AppLog.Info($"帧针贴到当前图：{item.Name}（offset={clamped:F0}/{maxOffset:F0}，针位={finalX:F0}）");
+                }
             }
             else
             {
-                double clamped = Math.Clamp(desired, 0, maxOffset);
-                sv.ScrollToHorizontalOffset(clamped);
-                _needleAnchored = false;
-                SetNeedleVisual(itemCenter - clamped);
-                YingShai.Core.Util.AppLog.Info($"帧针贴到当前图：{item.Name}（offset={clamped:F0}/{maxOffset:F0}，针位={itemCenter - clamped:F0}）");
+                // 跨屏大跳（如 End / Home / 跳数百张）：容器尚未实例化，先按公式粗定位，再于布局就绪后精确居中
+                double itemCenter = idx * w + w / 2;
+                double totalExtent = Math.Max(sv.ExtentWidth, Session.Items.Count * w);
+                double maxOffset = Math.Max(0, totalExtent - vp);
+                double desired = itemCenter - vp / 2;
+                if (desired >= 0 && desired <= maxOffset)
+                {
+                    _needleAnchored = true;
+                    SetNeedleVisual(vp / 2);
+                    sv.ScrollToHorizontalOffset(desired);
+                }
+                else
+                {
+                    double clamped = Math.Clamp(desired, 0, maxOffset);
+                    sv.ScrollToHorizontalOffset(clamped);
+                    _needleAnchored = false;
+                    SetNeedleVisual(itemCenter - clamped);
+                }
+                if (allowRefine)
+                {
+                    var captured = item;
+                    _ = Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (ReferenceEquals(_vm.Current, captured) && PlayheadModeToggle?.IsChecked == true)
+                            SyncNeedleToItem(captured, allowRefine: false);
+                    }), DispatcherPriority.Loaded);
+                }
             }
+
             // 帧针判定会随之把当前项带过来；若被边界夹住判定暂停，这里直接把当前项切过去
             if (!ReferenceEquals(Session.Current, item))
                 Session.SetCurrent(item);
@@ -824,7 +949,7 @@ public partial class MainWindow : Window
         _needleSync = true;
         if (_needleSyncTimer == null)
         {
-            _needleSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            _needleSyncTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
             _needleSyncTimer.Tick += (_, _) =>
             {
                 _needleSyncTimer.Stop();
@@ -1064,8 +1189,9 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        var key = e.Key == Key.ImeProcessed ? e.ImeProcessedKey : e.Key;
         bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
-        if (HandleKey(e.Key, ctrl)) e.Handled = true;
+        if (HandleKey(key, ctrl)) e.Handled = true;
     }
 
     /// <summary>Ctrl+方向键的平移步长（像素）。</summary>
@@ -1208,7 +1334,10 @@ public partial class MainWindow : Window
     {
         Session.SetCurrent(item);
         _vm.Current = item;
-        ThumbList.ScrollIntoView(item);
+        // 帧针模式下由 OnCurrentChanged → SyncNeedleToItem 统一居中定位，
+        // 绝不再调 ScrollIntoView，否则会把刚算好的居中偏移强行覆盖成边缘对齐（导致跳页/回弹）。
+        if (PlayheadModeToggle?.IsChecked != true)
+            ThumbList.ScrollIntoView(item);
     }
 
     private void OnDragOver(object sender, DragEventArgs e)
@@ -1248,8 +1377,16 @@ public partial class MainWindow : Window
 
     private void OnThumbListSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        if (Session.Settings.PlayheadMode && _vm.Current != null)
-            _ = Dispatcher.BeginInvoke(new Action(() => SyncNeedleToItem(_vm.Current)), DispatcherPriority.Background);
+        if (PlayheadModeToggle?.IsChecked == true && _vm.Current != null)
+        {
+            // 尺寸变化会立即引发一次布局引起的 ScrollChanged，必须先上锁抑制 UpdatePlayhead，防止当前图被拽走
+            ArmNeedleSyncGuard();
+            var captured = _vm.Current;
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (ReferenceEquals(_vm.Current, captured)) SyncNeedleToItem(captured);
+            }), DispatcherPriority.Loaded);
+        }
     }
 
     // —————————————— 信息栏 / 缩略图条：尺寸与收回 ——————————————
@@ -1347,11 +1484,21 @@ public partial class MainWindow : Window
     {
         var sv = _thumbScroll ?? FindScrollViewer(ThumbList);
         if (sv == null || _vm.Current == null) return false;
-        int idx = Session.Items.IndexOf(_vm.Current);
-        if (idx < 0) return false;
-        double w = ThumbItemWidth();
-        double itemCenterInViewport = idx * w + w / 2 - sv.HorizontalOffset;
-        bool visible = itemCenterInViewport >= -2 && itemCenterInViewport <= sv.ViewportWidth + 2;
+        double vp = sv.ViewportWidth > 10 ? sv.ViewportWidth : ThumbList.ActualWidth;
+        var realX = GetRealizedItemCenterX(_vm.Current);
+        double itemCenterInViewport;
+        if (realX.HasValue)
+        {
+            itemCenterInViewport = realX.Value;
+        }
+        else
+        {
+            int idx = Session.Items.IndexOf(_vm.Current);
+            if (idx < 0) return false;
+            double w = ThumbItemWidth();
+            itemCenterInViewport = idx * w + w / 2 - sv.HorizontalOffset;
+        }
+        bool visible = itemCenterInViewport >= -2 && itemCenterInViewport <= vp + 2;
         return visible && Math.Abs(itemCenterInViewport - PlayheadTranslate.X) <= 6;
     }
 
@@ -1362,7 +1509,7 @@ public partial class MainWindow : Window
         if (sv == null || _vm.Current == null) return "sv=null";
         int idx = Session.Items.IndexOf(_vm.Current);
         double w = ThumbItemWidth();
-        double itemCenter = idx * w + w / 2 - sv.HorizontalOffset;
+        double itemCenter = GetRealizedItemCenterX(_vm.Current) ?? (idx * w + w / 2 - sv.HorizontalOffset);
         return $"idx={idx} w={w:F0} off={sv.HorizontalOffset:F0}/{Math.Max(0, sv.ExtentWidth - sv.ViewportWidth):F0} vp={sv.ViewportWidth:F0} itemC={itemCenter:F0} needle={PlayheadTranslate.X:F0} anchored={_needleAnchored}";
     }
 

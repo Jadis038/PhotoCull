@@ -19,7 +19,7 @@
            InstallerVersion="500"
            Compressed="yes">
     <!--
-      ProductCode 固定到版本（1.1.0 = {8F2E6B14-3C7A-4D95-9E12-7A4C8B5D1F06}）：
+      ProductCode 固定到版本（1.1.1 = {4A7C9E25-1B68-4F32-8D94-6E2F5A8C3D19}）：
       自动生成的 ProductCode 配合 msiexec /x <msi路径> 会在反复重打包/安装的机器上
       与实际注册的产品错位（MSI 组件按 GUID 引用计数，错位后卸载只减计数不删文件，
       2026-11-26 实测踩坑）。以后升版本时换一个新 ProductCode 并同步更新 installer/verify.ps1。

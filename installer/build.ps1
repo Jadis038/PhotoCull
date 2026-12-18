@@ -7,8 +7,8 @@ $Repo    = if ($global:REPO) { $global:REPO } else { (Resolve-Path (Join-Path $P
 $Dist    = Join-Path $Repo 'dist\app'
 $OutDir  = Join-Path $Repo 'dist'
 $WixExe  = 'D:\DSH工作区\toolchain\wix\wix.exe'
-if (-not $Version) { $Version = '1.1.0' }
-if (-not $PkgCode) { $PkgCode = '{8F2E6B14-3C7A-4D95-9E12-7A4C8B5D1F06}' }
+if (-not $Version) { $Version = '1.1.1' }
+if (-not $PkgCode) { $PkgCode = '{4A7C9E25-1B68-4F32-8D94-6E2F5A8C3D19}' }
 
 Write-Host "== [1/5] 自包含发布 (net8.0-windows, win-x64) ==" -ForegroundColor Cyan
 if (Test-Path $Dist) { Remove-Item $Dist -Recurse -Force }
