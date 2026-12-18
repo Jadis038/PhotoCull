@@ -20,6 +20,10 @@ public static class Program
         {
             ShutdownMode = ShutdownMode.OnMainWindowClose
         };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary
+        {
+            Source = new Uri("pack://application:,,,/Ui/Theme.xaml", UriKind.Absolute)
+        });
         app.Startup += (_, _) => Ui.AppController.Start(args);
         return app.Run();
     }

@@ -4,7 +4,13 @@
         xmlns:model="clr-namespace:YingShai.Core.Model;assembly=YingShai.Core"
         xmlns:ui="clr-namespace:YingShai.App.Ui"
         Title="影·筛" Height="880" Width="1320" MinHeight="620" MinWidth="960"
-        Background="#1B1B1F" Foreground="#E8E8E8"
+        Background="{StaticResource CanvasBgBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+        TextOptions.TextFormattingMode="Ideal"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         WindowStartupLocation="CenterScreen"
         AllowDrop="True" Drop="OnDrop" DragOver="OnDragOver"
         PreviewKeyDown="OnPreviewKeyDown"
@@ -14,54 +20,8 @@
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis"/>
         <ui:ThumbSizeConverter x:Key="ThumbSize"/>
-        <!-- 颜色 -->
-        <SolidColorBrush x:Key="PanelBrush" Color="#232329"/>
-        <SolidColorBrush x:Key="BarBrush" Color="#2B2B33"/>
-        <SolidColorBrush x:Key="AccentBrush" Color="#4FA8FF"/>
-        <SolidColorBrush x:Key="GreenBrush" Color="#33C57A"/>
-        <SolidColorBrush x:Key="DimBrush" Color="#9A9AA6"/>
-        <SolidColorBrush x:Key="SelBrush" Color="#3A3A46"/>
 
-        <Style x:Key="ToolButton" TargetType="Button">
-            <Setter Property="Background" Value="#33333D"/>
-            <Setter Property="Foreground" Value="#EDEDED"/>
-            <Setter Property="BorderBrush" Value="#44444F"/>
-            <Setter Property="Padding" Value="10,5"/>
-            <Setter Property="Margin" Value="0,0,6,0"/>
-            <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#3D3D49"/>
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.45"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <Style x:Key="InfoLabel" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{StaticResource DimBrush}"/>
-            <Setter Property="FontSize" Value="11"/>
-            <Setter Property="Margin" Value="0,7,0,1"/>
-        </Style>
-        <Style x:Key="InfoValue" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="#F2F2F2"/>
-            <Setter Property="FontSize" Value="12.5"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-        </Style>
-
-        <!-- 缩略图条：虚拟化 + 回收，横向像素滚动（spike S4 的结论） -->
+        <!-- 缩略图条：虚拟化 + 回收，横向像素滚动（保持零阴影特效，确保数千张 60fps 流畅） -->
         <Style x:Key="ThumbItem" TargetType="ListBoxItem">
             <Setter Property="Padding" Value="0"/>
             <Setter Property="Margin" Value="0"/>
@@ -69,8 +29,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="bd" Background="Transparent" BorderThickness="2" BorderBrush="Transparent"
-                                Margin="0">
+                        <Border x:Name="outer" Background="Transparent" Margin="0" Padding="3,4">
                             <Border.Width>
                                 <MultiBinding Converter="{StaticResource ThumbSize}" ConverterParameter="w">
                                     <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
@@ -81,15 +40,20 @@
                                     <Binding Path="ActualHeight" RelativeSource="{RelativeSource AncestorType=ListBox}"/>
                                 </MultiBinding>
                             </Border.Height>
-                            <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                            <Border x:Name="bd" Background="#17171C" BorderThickness="1.5" BorderBrush="#24242C"
+                                    CornerRadius="6" SnapsToDevicePixels="True">
+                                <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                            </Border>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource HoverTileBrush}"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#3E3E4B"/>
+                            </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
-                                <Setter TargetName="bd" Property="Background" Value="{StaticResource SelBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="#2E2E38"/>
+                                <Setter TargetName="bd" Property="BorderThickness" Value="2"/>
+                                <Setter TargetName="bd" Property="Background" Value="{StaticResource SelBgBrush}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -112,53 +76,118 @@
             <ColumnDefinition x:Name="InfoColumn" Width="270"/>         <!-- 右侧信息栏（可收回） -->
         </Grid.ColumnDefinitions>
 
-        <!-- ============ 工具栏 ============ -->
-        <Border Grid.Row="0" Grid.ColumnSpan="3" Background="{StaticResource BarBrush}" Padding="10,8">
+        <!-- ============ 顶部工具栏 ============ -->
+        <Border Grid.Row="0" Grid.ColumnSpan="3" Background="{StaticResource BarBgBrush}"
+                BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="10,7">
             <DockPanel LastChildFill="False">
-                <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Click="OnOpenFolder" Content="打开文件夹…" ToolTip="Ctrl+O"/>
-                <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Click="OnRefresh" Content="刷新" ToolTip="F5"/>
-                <Rectangle DockPanel.Dock="Left" Width="1" Fill="#3A3A44" Margin="4,2,10,2"/>
+                <!-- 左侧：文件与浏览控制 -->
+                <Button DockPanel.Dock="Left" Style="{StaticResource PrimaryButton}" Click="OnOpenFolder" ToolTip="打开图片文件夹（Ctrl+O）">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M 1,3.5 C 1,2.67 1.67,2 2.5,2 L 5.6,2 L 7.1,3.5 L 12.5,3.5 C 13.33,3.5 14,4.17 14,5 L 14,11.5 C 14,12.33 13.33,13 12.5,13 L 2.5,13 C 1.67,13 1,12.33 1,11.5 Z"
+                              Stroke="White" StrokeThickness="1.3" Fill="Transparent" Width="15" Height="15"
+                              Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock Text="打开文件夹" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
-                <TextBlock DockPanel.Dock="Left" Text="排序" Foreground="{StaticResource DimBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                <ComboBox x:Name="SortCombo" DockPanel.Dock="Left" Width="118" Margin="0,0,6,0"
-                          SelectionChanged="OnSortChanged" Background="#DDDDDD" Foreground="#111111" BorderBrush="#44444F">
-                    <ComboBox.ItemContainerStyle>
-                        <Style TargetType="ComboBoxItem">
-                            <Setter Property="Foreground" Value="#EEEEEE"/>
-                            <Setter Property="Background" Value="#2B2B33"/>
-                            <Setter Property="Padding" Value="8,4"/>
-                        </Style>
-                    </ComboBox.ItemContainerStyle>
+                <Button DockPanel.Dock="Left" Style="{StaticResource ToolButton}" Click="OnRefresh" ToolTip="刷新并核对索引与「筛选」目录（F5）">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M 12.5,7.5 A 5,5 0 1 1 11.1,4.0 M 11.5,1.8 L 11.5,4.4 L 8.9,4.4"
+                              Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.35"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="刷新" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Border DockPanel.Dock="Left" Width="1" Background="{StaticResource HairlineBrush}" Margin="4,4,10,4"/>
+
+                <TextBlock DockPanel.Dock="Left" Text="排序" Foreground="{StaticResource TextMutedBrush}"
+                           FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <ComboBox x:Name="SortCombo" DockPanel.Dock="Left" Width="106" Margin="0,0,6,0"
+                          Style="{StaticResource DarkComboBox}" SelectionChanged="OnSortChanged">
                     <ComboBoxItem Content="文件名"/>
                     <ComboBoxItem Content="拍摄时间"/>
                     <ComboBoxItem Content="修改时间"/>
                     <ComboBoxItem Content="文件大小"/>
                 </ComboBox>
-                <Button DockPanel.Dock="Left" x:Name="SortDirButton" Style="{StaticResource ToolButton}" Click="OnToggleSortDir" Content="升序" ToolTip="切换升降序"/>
+                <Button DockPanel.Dock="Left" x:Name="SortDirButton" Style="{StaticResource ToolButton}"
+                        Click="OnToggleSortDir" Content="↑ 升序" MinWidth="64" ToolTip="切换升序 / 降序"/>
 
-                <Rectangle DockPanel.Dock="Left" Width="1" Fill="#3A3A44" Margin="8,2,10,2"/>
-                <CheckBox x:Name="MoveModeCheck" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="#EDEDED"
-                          Content="标记时移动（默认复制）" IsChecked="{Binding MarkByMove, Mode=TwoWay}" Margin="0,0,12,0"/>
-                <CheckBox x:Name="PlayheadModeToggle" DockPanel.Dock="Left" VerticalAlignment="Center" Foreground="#EDEDED"
-                          Content="帧针模式" Margin="0,0,12,0"
+                <Border DockPanel.Dock="Left" Width="1" Background="{StaticResource HairlineBrush}" Margin="4,4,8,4"/>
+
+                <CheckBox x:Name="MoveModeCheck" DockPanel.Dock="Left" Style="{StaticResource SwitchCheckBox}"
+                          Tag="{StaticResource AmberBrush}"
+                          Content="标记时移动" IsChecked="{Binding MarkByMove, Mode=TwoWay}" Margin="0,0,6,0"
+                          ToolTip="默认关闭（复制原图至「筛选」文件夹，原图不动）；开启后标记改为移动原图"/>
+                <CheckBox x:Name="PlayheadModeToggle" DockPanel.Dock="Left" Style="{StaticResource SwitchCheckBox}"
+                          Tag="{StaticResource GoldBrush}"
+                          Content="帧针模式" Margin="0,0,8,0"
                           Checked="OnPlayheadModeChecked" Unchecked="OnPlayheadModeUnchecked"
                           ToolTip="开启后：滚动下方缩略图条，中线（帧针）对准哪张，上方就显示哪张；空格键快速标记当前图"/>
 
-                <TextBlock DockPanel.Dock="Right" Text="{Binding CountText}" FontSize="15" FontWeight="SemiBold"
-                           Foreground="{StaticResource GreenBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                <Button DockPanel.Dock="Right" x:Name="ThumbPanelToggle" Style="{StaticResource ToolButton}" Click="OnToggleThumbPanel"
-                        Content="缩略图条" Margin="6,0,0,0" ToolTip="收起 / 展开下方缩略图条（拖动分隔条可调高度）"/>
-                <Button DockPanel.Dock="Right" x:Name="InfoPanelToggle" Style="{StaticResource ToolButton}" Click="OnToggleInfoPanel"
-                        Content="信息栏" Margin="6,0,0,0" ToolTip="收起 / 展开右侧信息栏（拖动分隔条可调宽度）"/>
-                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Click="OnShowShortcuts" Content="快捷键" Margin="12,0,0,0"
-                        ToolTip="查看全部键盘与鼠标快捷键"/>
-                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Click="OnUndo" Content="{Binding UndoText}"
-                        IsEnabled="{Binding CanUndo}" ToolTip="Ctrl+Z"/>
+                <!-- 右侧：计数徽章 + 布局开关 + 辅助 -->
+                <Border DockPanel.Dock="Right" Background="{StaticResource GreenSoftBrush}"
+                        BorderBrush="{StaticResource GreenBorderBrush}" BorderThickness="1"
+                        CornerRadius="14" Padding="11,0" Height="28" Margin="8,0,0,0" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="{StaticResource GreenBrush}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding CountText}" FontSize="12.5" FontWeight="SemiBold"
+                                   Foreground="{StaticResource GreenBrush}" VerticalAlignment="Center"
+                                   Typography.NumeralAlignment="Tabular"/>
+                    </StackPanel>
+                </Border>
+
+                <Button DockPanel.Dock="Right" x:Name="ThumbPanelToggle" Style="{StaticResource SubtleButton}"
+                        Click="OnToggleThumbPanel" Margin="2,0,0,0"
+                        ToolTip="收起 / 展开下方缩略图条（拖动分隔条可调高度）">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M 1.5,2.5 L 13.5,2.5 L 13.5,12.5 L 1.5,12.5 Z M 1.5,8.5 L 13.5,8.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.25" Width="13" Height="13" Stretch="Uniform"
+                              VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="缩略图条" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button DockPanel.Dock="Right" x:Name="InfoPanelToggle" Style="{StaticResource SubtleButton}"
+                        Click="OnToggleInfoPanel" Margin="2,0,0,0"
+                        ToolTip="收起 / 展开右侧信息栏（拖动分隔条可调宽度）">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M 1.5,2.5 L 13.5,2.5 L 13.5,12.5 L 1.5,12.5 Z M 9.5,2.5 L 9.5,12.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.25" Width="13" Height="13" Stretch="Uniform"
+                              VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="信息栏" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button DockPanel.Dock="Right" Style="{StaticResource SubtleButton}" Click="OnShowShortcuts"
+                        Margin="4,0,0,0" ToolTip="查看全部键盘与鼠标快捷键">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M 1.5,3.5 L 13.5,3.5 L 13.5,11.5 L 1.5,11.5 Z M 4,6 L 5,6 M 7,6 L 8,6 M 10,6 L 11,6 M 4.5,9 L 10.5,9"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Width="14" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="快捷键" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <Button DockPanel.Dock="Right" Style="{StaticResource ToolButton}" Click="OnUndo"
+                        IsEnabled="{Binding CanUndo}" Margin="0,0,4,0" ToolTip="撤销上一步操作（Ctrl+Z）">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="M 5.5,3.5 L 2,7 L 5.5,10.5 M 2.5,7 L 9.5,7 C 11.7,7 13,8.3 13,10.2 C 13,11.4 12.2,12.5 11,12.8"
+                              Stroke="{StaticResource TextPrimaryBrush}" StrokeThickness="1.3"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Width="13" Height="13" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                        <TextBlock Text="{Binding UndoText}" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                    </StackPanel>
+                </Button>
             </DockPanel>
         </Border>
 
-        <!-- ============ 大图区 ============ -->
-        <Grid Grid.Row="1" Grid.Column="0" x:Name="ImageArea" Background="#101014" ClipToBounds="True"
+        <!-- ============ 大图区（纯暗房中性黑底，避免色偏干扰） ============ -->
+        <Grid Grid.Row="1" Grid.Column="0" x:Name="ImageArea" Background="{StaticResource CanvasBgBrush}" ClipToBounds="True"
               MouseLeftButtonDown="OnImageMouseDown"
               MouseLeftButtonUp="OnImageMouseUp" MouseMove="OnImageMouseMove"
               LostMouseCapture="OnImageLostCapture"
@@ -177,226 +206,356 @@
                 </Image>
             </Canvas>
 
-            <TextBlock x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="#6A6A78" FontSize="15" TextAlignment="Center"
-                       Text="把文件夹拖进来，或点左上角「打开文件夹」&#10;（单击查看 · X / 空格 / Enter 标记 · ← → 切图 · Ctrl+Z 撤销）"/>
-            <TextBlock x:Name="LoadingHint" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="#9CC7FF" FontSize="14" Visibility="Collapsed" Text="正在解码…"/>
+            <!-- 空状态引导卡 -->
+            <Border x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#16161A" BorderBrush="#282832" BorderThickness="1"
+                    CornerRadius="14" Padding="36,28" MaxWidth="520">
+                <StackPanel HorizontalAlignment="Center">
+                    <Border Width="48" Height="48" CornerRadius="12" Background="#1F1F26"
+                            BorderBrush="#2F2F3B" BorderThickness="1" HorizontalAlignment="Center" Margin="0,0,0,14">
+                        <Path Data="M 4,6 L 20,6 L 20,18 L 4,18 Z M 4,15 L 9,10.5 L 13,14 L 16,11.5 L 20,15 M 15,9.5 A 1.2,1.2 0 1 0 15.01,9.5"
+                              Stroke="{StaticResource TextSecondaryBrush}" StrokeThickness="1.5"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Width="24" Height="24" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="拖入图片文件夹，或点击左上角「打开文件夹」"
+                               Foreground="{StaticResource TextPrimaryBrush}" FontSize="15" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" TextAlignment="Center"/>
+                    <TextBlock Text="支持 RAW 与 JPG 极速预览，原文件永不删除"
+                               Foreground="{StaticResource TextMutedBrush}" FontSize="12"
+                               HorizontalAlignment="Center" Margin="0,6,0,16"/>
+                    <WrapPanel HorizontalAlignment="Center">
+                        <Border Background="#202027" BorderBrush="#30303B" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="3">
+                            <TextBlock Text="空格 / X  标记" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5"/>
+                        </Border>
+                        <Border Background="#202027" BorderBrush="#30303B" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="3">
+                            <TextBlock Text="← →  切图" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5"/>
+                        </Border>
+                        <Border Background="#202027" BorderBrush="#30303B" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="3">
+                            <TextBlock Text="Enter  100%" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5"/>
+                        </Border>
+                        <Border Background="#202027" BorderBrush="#30303B" BorderThickness="1" CornerRadius="5" Padding="8,4" Margin="3">
+                            <TextBlock Text="Ctrl+Z  撤销" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.5"/>
+                        </Border>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
 
-            <!-- 缩放控制条 -->
+            <!-- 解码中胶囊提示 -->
+            <Border x:Name="LoadingHint" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Visibility="Collapsed" Background="#D816161B" BorderBrush="#343440" BorderThickness="1"
+                    CornerRadius="16" Padding="14,7">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse Width="7" Height="7" Fill="{StaticResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <TextBlock Foreground="#D6E8FF" FontSize="12.5" Text="正在解码…"/>
+                </StackPanel>
+            </Border>
+
+            <!-- 右下角悬浮缩放控制胶囊 -->
             <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,14,14"
-                    Background="#CC1B1B1F" CornerRadius="6" Padding="6,4">
-                <StackPanel Orientation="Horizontal">
-                    <Button Style="{StaticResource ToolButton}" Content="适应" Click="OnZoomFit" ToolTip="双击大图同样效果"/>
-                    <Button Style="{StaticResource ToolButton}" Content="100%" Click="OnZoomActual" ToolTip="按原始像素显示（后台全解）"/>
-                    <TextBlock x:Name="ZoomLabel" Text="{Binding ZoomText}" Foreground="{StaticResource DimBrush}"
-                               VerticalAlignment="Center" MinWidth="76" TextAlignment="Center"/>
+                    Background="#DC16161B" BorderBrush="#33333E" BorderThickness="1"
+                    CornerRadius="8" Padding="4,3">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource HudButton}" Content="适应" Click="OnZoomFit" ToolTip="适配窗口（Z / 双击大图）"/>
+                    <Border Width="1" Background="#2C2C36" Margin="2,4"/>
+                    <Button Style="{StaticResource HudButton}" Content="100%" Click="OnZoomActual" ToolTip="按原始像素 1:1 显示（Enter，后台全解）"/>
+                    <Border Width="1" Background="#2C2C36" Margin="2,4"/>
+                    <TextBlock x:Name="ZoomLabel" Text="{Binding ZoomText}" Foreground="{StaticResource TextSecondaryBrush}"
+                               FontSize="12" VerticalAlignment="Center" MinWidth="78" Padding="6,0"
+                               TextAlignment="Center" Typography.NumeralAlignment="Tabular"/>
                 </StackPanel>
             </Border>
         </Grid>
 
         <!-- ============ 右侧信息栏 ============ -->
-        <Border Grid.Row="1" Grid.Column="2" x:Name="InfoPanel" Background="{StaticResource PanelBrush}" Padding="14,10">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <Border Grid.Row="1" Grid.Column="2" x:Name="InfoPanel" Background="{StaticResource PanelBgBrush}" Padding="12,10,8,8">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
                 <StackPanel>
-                    <TextBlock Text="信息" FontSize="13" FontWeight="SemiBold" Foreground="#CFCFDA" Margin="0,0,0,6"/>
+                    <!-- 文件名 -->
+                    <TextBlock Text="{Binding Current.Name}" Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis" MaxHeight="38" Margin="0,0,0,9"/>
 
-                    <TextBlock Text="文件名" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding Current.Name}" Style="{StaticResource InfoValue}" TextWrapping="Wrap" MaxHeight="52"/>
+                    <!-- 核心曝光参数 2×2 卡片 -->
+                    <Border Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,9">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="7"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="机型" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayModel}" Style="{StaticResource InfoValue}"/>
+                            <StackPanel Grid.Row="0" Grid.Column="0">
+                                <TextBlock Text="焦距" Style="{StaticResource ExifTileLabel}"/>
+                                <TextBlock Text="{Binding CurrentInfo.DisplayFocal}" Style="{StaticResource ExifTileValue}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Row="0" Grid.Column="2">
+                                <TextBlock Text="光圈" Style="{StaticResource ExifTileLabel}"/>
+                                <TextBlock Text="{Binding CurrentInfo.DisplayAperture}" Style="{StaticResource ExifTileValue}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="0">
+                                <TextBlock Text="快门" Style="{StaticResource ExifTileLabel}"/>
+                                <TextBlock Text="{Binding CurrentInfo.DisplayShutter}" Style="{StaticResource ExifTileValue}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Row="2" Grid.Column="2">
+                                <TextBlock Text="ISO" Style="{StaticResource ExifTileLabel}"/>
+                                <TextBlock Text="{Binding CurrentInfo.DisplayIso}" Style="{StaticResource ExifTileValue}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
 
-                    <TextBlock Text="镜头" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayLens}" Style="{StaticResource InfoValue}" TextWrapping="Wrap"/>
+                    <!-- 器材与文件详情（紧凑键值表） -->
+                    <Grid Margin="2,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="58"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
 
-                    <TextBlock Text="焦距" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayFocal}" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="机型" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding CurrentInfo.DisplayModel}" Style="{StaticResource InfoVal}" Margin="0,2"/>
 
-                    <TextBlock Text="光圈" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayAperture}" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="镜头" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentInfo.DisplayLens}" Style="{StaticResource InfoVal}" TextWrapping="Wrap" Margin="0,2"/>
 
-                    <TextBlock Text="快门" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayShutter}" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="拍摄时间" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CurrentInfo.DisplayTakenAt}" Style="{StaticResource InfoVal}" Margin="0,2"/>
 
-                    <TextBlock Text="ISO" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayIso}" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="分辨率" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentInfo.DisplayResolution}" Style="{StaticResource InfoVal}" Margin="0,2"/>
 
-                    <TextBlock Text="拍摄时间" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayTakenAt}" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="文件大小" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding SizeText}" Style="{StaticResource InfoVal}" Margin="0,2"/>
 
-                    <TextBlock Text="分辨率" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayResolution}" Style="{StaticResource InfoValue}"/>
+                        <TextBlock Grid.Row="5" Grid.Column="0" Text="色彩空间" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CurrentInfo.DisplayColorSpace}" Style="{StaticResource InfoVal}" Margin="0,2"/>
+                    </Grid>
 
-                    <TextBlock Text="文件大小" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding SizeText}" Style="{StaticResource InfoValue}"/>
+                    <!-- 筛选标注状态卡片 -->
+                    <Border Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource HairlineBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="10,6" Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="44"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-                    <TextBlock Text="色彩空间" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding CurrentInfo.DisplayColorSpace}" Style="{StaticResource InfoValue}"/>
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="保护" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Current.LockedText}" Style="{StaticResource InfoVal}" Margin="0,2"/>
 
-                    <TextBlock Text="保护" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding Current.LockedText}" Style="{StaticResource InfoValue}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="星级" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Current.StarsText}" Style="{StaticResource InfoVal}"
+                                       Foreground="{StaticResource GoldBrush}" FontSize="13.5" Margin="0,1"/>
 
-                    <TextBlock Text="星级" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding Current.StarsText}" Style="{StaticResource InfoValue}" Foreground="#FFD479" FontSize="14"/>
+                            <TextBlock Grid.Row="2" Grid.Column="0" Text="状态" Style="{StaticResource InfoKey}" Margin="0,2"/>
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Current.StatusText}" Style="{StaticResource InfoVal}"
+                                       Foreground="{StaticResource AmberBrush}" TextWrapping="Wrap" Margin="0,2"/>
+                        </Grid>
+                    </Border>
 
-                    <TextBlock Text="状态" Style="{StaticResource InfoLabel}"/>
-                    <TextBlock Text="{Binding Current.StatusText}" Style="{StaticResource InfoValue}" Foreground="#FFB86B" TextWrapping="Wrap"/>
-
-                    <Border Height="1" Background="#3A3A44" Margin="0,12,0,8"/>
-                    <TextBlock Text="{Binding FilePathText}" Foreground="#6F6F7C" FontSize="10.5" TextWrapping="Wrap"/>
+                    <!-- 文件路径 -->
+                    <TextBlock Text="{Binding FilePathText}" Foreground="{StaticResource TextMutedBrush}"
+                               FontSize="10.5" TextWrapping="Wrap" Margin="2,0,0,8"/>
 
                     <!-- 应用信息：作者与图标署名（信息栏最下方） -->
-                    <Border Height="1" Background="#3A3A44" Margin="0,14,0,10"/>
-                    <TextBlock x:Name="CreditText" FontSize="13.5" Foreground="#B9B9C6" TextWrapping="Wrap"
-                               LineHeight="20"
-                               Text="作者：Галин"/>
-                    <TextBlock FontSize="13.5" Foreground="#B9B9C6" TextWrapping="Wrap" LineHeight="20"
-                               Text="软件图标：Ho Wing Own"/>
-                    <TextBlock FontSize="13.5" Foreground="#B9B9C6" TextWrapping="Wrap" LineHeight="20"
-                               Text="测试支持：López208"/>
-                    <TextBlock FontSize="11.5" Foreground="#8A8A98" Margin="0,6,0,2" TextWrapping="Wrap"
-                               Text="{Binding AppVersionText}"
-                               ToolTip="影·筛 · 作者 Галин · 软件图标 Ho Wing Own · 测试支持 López208 · MIT License"/>
+                    <Border Background="#16161A" BorderBrush="{StaticResource HairlineBrush}"
+                            BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,2,0,2">
+                        <StackPanel>
+                            <TextBlock x:Name="CreditText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" LineHeight="17" Text="作者：Галин"/>
+                            <TextBlock FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" LineHeight="17" Text="软件图标：Ho Wing Own"/>
+                            <TextBlock FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap" LineHeight="17" Text="测试支持：López208"/>
+                            <TextBlock FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="0,4,0,0"
+                                       TextWrapping="Wrap" Text="{Binding AppVersionText}"
+                                       ToolTip="影·筛 · 作者 Галин · 软件图标 Ho Wing Own · 测试支持 López208 · MIT License"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
         <!-- ============ 拖拽分隔条：竖向（信息栏宽度） ============ -->
         <GridSplitter Grid.Row="1" Grid.Column="1" x:Name="ColSplitter" Width="5" HorizontalAlignment="Stretch"
-                      VerticalAlignment="Stretch" Background="#2B2B33" ResizeDirection="Columns"
+                      VerticalAlignment="Stretch" Style="{StaticResource ColSplitterStyle}" ResizeDirection="Columns"
                       ResizeBehavior="PreviousAndNext" Cursor="SizeWE" ShowsPreview="True" DragCompleted="OnSplitterDragCompleted"/>
 
         <!-- ============ 拖拽分隔条：横向（缩略图高度） ============ -->
         <GridSplitter Grid.Row="2" Grid.ColumnSpan="3" x:Name="RowSplitter" Height="5" HorizontalAlignment="Stretch"
-                      VerticalAlignment="Stretch" Background="#2B2B33" ResizeDirection="Rows"
+                      VerticalAlignment="Stretch" Style="{StaticResource RowSplitterStyle}" ResizeDirection="Rows"
                       ResizeBehavior="PreviousAndNext" Cursor="SizeNS" ShowsPreview="True" DragCompleted="OnSplitterDragCompleted"/>
 
         <!-- ============ 横向缩略图条 ============ -->
-        <Border Grid.Row="3" Grid.ColumnSpan="3" x:Name="ThumbPanel" Background="#17171B" BorderBrush="#33333C" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Grid.ColumnSpan="3" x:Name="ThumbPanel" Background="{StaticResource StripBgBrush}">
             <Grid>
-                <ListBox x:Name="ThumbList" Background="Transparent" BorderThickness="0"
-                     ItemsSource="{Binding Items}" SelectedItem="{Binding Current, Mode=TwoWay}"
-                     SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                     ScrollViewer.CanContentScroll="True"
-                     ItemContainerStyle="{StaticResource ThumbItem}"
-                     SelectionChanged="OnThumbSelectionChanged"
-                     PreviewMouseLeftButtonDown="OnThumbPreviewMouseDown"
-                     VirtualizingPanel.IsVirtualizing="True"
-                     VirtualizingPanel.VirtualizationMode="Recycling"
-                     VirtualizingPanel.ScrollUnit="Pixel"
-                     VirtualizingPanel.CacheLength="2"
-                     MouseDoubleClick="OnThumbDoubleClick"
-                     PreviewMouseWheel="OnThumbWheel">
-                <ListBox.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <VirtualizingStackPanel Orientation="Horizontal"
-                                                VirtualizingPanel.IsVirtualizing="True"
-                                                VirtualizingPanel.VirtualizationMode="Recycling"
-                                                VirtualizingPanel.ScrollUnit="Pixel"
-                                                VirtualizingPanel.CacheLength="2"/>
-                    </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                    <DataTemplate DataType="{x:Type model:ImageItem}">
-                        <!-- Viewbox：条目随缩略图条高度等比缩放（文字、角标一起缩放） -->
-                        <Viewbox Stretch="Uniform">
-                        <Grid Width="164" Height="188">
-                            <Border Background="#101014" CornerRadius="3" Margin="6,6,6,26">
-                                <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="LowQuality"/>
-                            </Border>
-                            <TextBlock Text="{Binding Name}" Foreground="#B9B9C6" FontSize="10.5" Margin="8,0,8,20"
-                                       VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding StatusText}" Foreground="#FF9B5A" FontSize="9.5" Margin="8,0,8,6"
-                                       VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis"/>
+                <ListBox x:Name="ThumbList" Background="Transparent" BorderThickness="0" Padding="0"
+                         ItemsSource="{Binding Items}" SelectedItem="{Binding Current, Mode=TwoWay}"
+                         SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         ScrollViewer.CanContentScroll="True"
+                         ItemContainerStyle="{StaticResource ThumbItem}"
+                         SelectionChanged="OnThumbSelectionChanged"
+                         PreviewMouseLeftButtonDown="OnThumbPreviewMouseDown"
+                         VirtualizingPanel.IsVirtualizing="True"
+                         VirtualizingPanel.VirtualizationMode="Recycling"
+                         VirtualizingPanel.ScrollUnit="Pixel"
+                         VirtualizingPanel.CacheLength="2"
+                         MouseDoubleClick="OnThumbDoubleClick"
+                         PreviewMouseWheel="OnThumbWheel">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel Orientation="Horizontal"
+                                                    VirtualizingPanel.IsVirtualizing="True"
+                                                    VirtualizingPanel.VirtualizationMode="Recycling"
+                                                    VirtualizingPanel.ScrollUnit="Pixel"
+                                                    VirtualizingPanel.CacheLength="2"/>
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type model:ImageItem}">
+                            <!-- Viewbox：条目随缩略图条高度等比缩放（文字、角标一起缩放） -->
+                            <Viewbox Stretch="Uniform">
+                                <Grid Width="164" Height="188">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="32"/>
+                                    </Grid.RowDefinitions>
 
-                            <!-- 保护（锁定）与星级角标：锁定或已标星时显示 -->
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                        Margin="9,8,0,0">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <MultiDataTrigger>
-                                                <MultiDataTrigger.Conditions>
-                                                    <Condition Binding="{Binding Locked}" Value="False"/>
-                                                    <Condition Binding="{Binding Stars}" Value="0"/>
-                                                </MultiDataTrigger.Conditions>
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </MultiDataTrigger>
-                                            <DataTrigger Binding="{Binding Stars}" Value="0">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding Locked}" Value="True">
+                                    <!-- 缩略图画框（独立行，竖图绝不遮挡下方文件名） -->
+                                    <Border Grid.Row="0" Background="#0D0D10" CornerRadius="4" Margin="5,5,5,2" ClipToBounds="True">
+                                        <Image Source="{Binding Thumb}" Stretch="Uniform"
+                                               RenderOptions.BitmapScalingMode="LowQuality"/>
+                                    </Border>
+
+                                    <!-- 文件名与状态文字 -->
+                                    <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="7,0,7,2">
+                                        <TextBlock Text="{Binding Name}" Foreground="#CBCBD6" FontSize="10.5"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource AmberBrush}"
+                                                   FontSize="9" TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </StackPanel>
+
+                                    <!-- 保护（锁定）与星级角标：锁定或已标星时显示，带半透明暗底保证亮图可读 -->
+                                    <Border Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            Margin="8,8,0,0" Background="#CC121216" CornerRadius="4" Padding="5,2">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
                                                 <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <TextBlock Text="🔒" FontSize="10.5" Margin="0,0,4,0"
-                                           Visibility="{Binding Locked, Converter={StaticResource BoolToVis}}"
-                                           ToolTip="已保护（不会被取消筛选）"/>
-                                <TextBlock Text="{Binding Stars, StringFormat=★{0}★}"
-                                           FontSize="10.5" Foreground="#FFD479"
-                                           Visibility="{Binding HasStars, Converter={StaticResource BoolToVis}}"
-                                           ToolTip="星级"/>
-                            </StackPanel>
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding Locked}" Value="False"/>
+                                                            <Condition Binding="{Binding Stars}" Value="0"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="🔒" FontSize="10" Margin="0,0,3,0"
+                                                       Visibility="{Binding Locked, Converter={StaticResource BoolToVis}}"
+                                                       ToolTip="已保护（不会被取消筛选）"/>
+                                            <TextBlock Text="{Binding Stars, StringFormat=★{0}}"
+                                                       FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource GoldBrush}"
+                                                       Visibility="{Binding HasStars, Converter={StaticResource BoolToVis}}"
+                                                       ToolTip="星级"/>
+                                        </StackPanel>
+                                    </Border>
 
-                            <!-- 已标记：右上角绿色对勾角标 -->
-                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0"
-                                    Width="24" Height="24" CornerRadius="12" Background="{StaticResource GreenBrush}"
-                                    Visibility="{Binding IsMarked, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="✓" Foreground="White" FontSize="14" FontWeight="Bold"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
+                                    <!-- 已标记：右上角翠绿圆形矢量对勾 -->
+                                    <Border Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"
+                                            Width="22" Height="22" CornerRadius="11" Background="{StaticResource GreenBrush}"
+                                            Visibility="{Binding IsMarked, Converter={StaticResource BoolToVis}}">
+                                        <Path Data="M 4.5,11 L 9,15.2 L 17.5,6.8" Stroke="#0A1F14" StrokeThickness="2.4"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Width="13" Height="13" Stretch="Uniform"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
 
-                            <!-- 处理中：转圈提示 -->
-                            <Border HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,10,0"
-                                    Width="24" Height="24" CornerRadius="12" Background="#CC4444DD"
-                                    Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="…" Foreground="White" FontSize="14" FontWeight="Bold"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
+                                    <!-- 处理中提示 -->
+                                    <Border Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,8,0"
+                                            Width="22" Height="22" CornerRadius="11" Background="#D84C6FFF"
+                                            Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="…" Foreground="White" FontSize="13" FontWeight="Bold"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
+                                    </Border>
 
-                            <Grid.ContextMenu>
-                                <ContextMenu>
-                                    <MenuItem Header="移入筛选（X / 空格）" Click="OnMenuMark"/>
-                                    <MenuItem Header="取消筛选" Click="OnMenuUnmark"/>
-                                    <Separator/>
-                                    <MenuItem Header="在资源管理器中显示" Click="OnMenuReveal"/>
-                                </ContextMenu>
-                            </Grid.ContextMenu>
-                        </Grid>
-                        </Viewbox>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+                                    <Grid.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="移入筛选（X / 空格）" Click="OnMenuMark"/>
+                                            <MenuItem Header="取消筛选" Click="OnMenuUnmark"/>
+                                            <Separator/>
+                                            <MenuItem Header="在资源管理器中显示" Click="OnMenuReveal"/>
+                                        </ContextMenu>
+                                    </Grid.ContextMenu>
+                                </Grid>
+                            </Viewbox>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
 
-            <!-- 帧针：中线 + 顶部三角（帧针模式开启时显示；起点/终点够不着居中时会画到当前图上） -->
-            <Grid x:Name="PlayheadHost" Panel.ZIndex="2" IsHitTestVisible="False" Visibility="Collapsed"
-                  HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="0">
-                <Grid.RenderTransform>
-                    <TranslateTransform x:Name="PlayheadTranslate" X="0" Y="0"/>
-                </Grid.RenderTransform>
-                <Rectangle Width="2" HorizontalAlignment="Left" VerticalAlignment="Stretch"
-                           Margin="0,14,0,16" Fill="#FFC24B"/>
-                <Polygon Points="0,0 14,0 7,12" Fill="#FFC24B" HorizontalAlignment="Left"
-                         VerticalAlignment="Top" Margin="-6,1,0,0"/>
+                <!-- 帧针：精准琥珀金竖线 + 顶部五边形指针头（帧针模式开启时显示） -->
+                <Grid x:Name="PlayheadHost" Panel.ZIndex="2" IsHitTestVisible="False" Visibility="Collapsed"
+                      HorizontalAlignment="Left" VerticalAlignment="Stretch" Width="0">
+                    <Grid.RenderTransform>
+                        <TranslateTransform x:Name="PlayheadTranslate" X="0" Y="0"/>
+                    </Grid.RenderTransform>
+                    <Rectangle Width="2" HorizontalAlignment="Left" VerticalAlignment="Stretch"
+                               Margin="-1,11,0,10" Fill="{StaticResource GoldBrush}"/>
+                    <Polygon Points="0,0 12,0 12,6 6,12 0,6" Fill="{StaticResource GoldBrush}"
+                             HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6,0,0,0"/>
+                </Grid>
             </Grid>
-        </Grid>
         </Border>
 
-        <!-- ============ 状态栏 ============ -->
-        <Border Grid.Row="4" Grid.ColumnSpan="3" Background="{StaticResource BarBrush}" Padding="12,5">
+        <!-- ============ 底部状态栏 ============ -->
+        <Border Grid.Row="4" Grid.ColumnSpan="3" Background="{StaticResource BarBgBrush}"
+                BorderBrush="{StaticResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="12,5">
             <DockPanel LastChildFill="True">
                 <!-- 署名常驻右下角，永远可见 -->
-                <TextBlock DockPanel.Dock="Right" Text="作者：Галин · 图标：Ho Wing Own · 测试：López208" Foreground="#A8A8B6"
-                           FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0"
+                <TextBlock DockPanel.Dock="Right" Text="作者：Галин · 图标：Ho Wing Own · 测试：López208"
+                           Foreground="{StaticResource TextMutedBrush}"
+                           FontSize="11.5" VerticalAlignment="Center" Margin="14,0,0,0"
                            ToolTip="影·筛 · 作者 Галин · 软件图标 Ho Wing Own · 测试支持 López208 · MIT License"/>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding RemainingText}" Foreground="#FFD479" Margin="12,0,0,0"/>
-                <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" Foreground="#9CC7FF" Margin="12,0,0,0"/>
-                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource DimBrush}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding RemainingText}" Foreground="{StaticResource GoldBrush}"
+                           FontSize="12" FontWeight="Medium" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Typography.NumeralAlignment="Tabular"/>
+                <TextBlock DockPanel.Dock="Right" Text="{Binding ProgressText}" Foreground="{StaticResource AccentBrush}"
+                           FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0"
+                           Typography.NumeralAlignment="Tabular"/>
+                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource TextSecondaryBrush}"
+                           FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             </DockPanel>
         </Border>
     </Grid>

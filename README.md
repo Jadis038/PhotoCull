@@ -3,7 +3,7 @@
 > **Windows + macOS 双平台，为“一次拍几千张、只想赶紧挑出能用的”而生。**
 > 打开文件夹，看一眼，按空格；满意的照片自动复制进「筛选」文件夹。原文件永远不动。或许它不如Adobe Br功能全面，但是它也许更轻、更快、更容易入门与上手。
 
-[![Windows](https://img.shields.io/badge/Windows-v1.0.10-0078D4?logo=windows)](https://github.com/Jadis038/PhotoCull/releases/tag/v1.0.10)
+[![Windows](https://img.shields.io/badge/Windows-v1.1.0-0078D4?logo=windows)](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.0)
 [![macOS](https://img.shields.io/badge/macOS-1.0.5-000000?logo=apple)](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Apple%20Silicon-lightgrey)](#下载)
@@ -18,11 +18,11 @@
 
 | 平台 | 最新版本 | 安装包 | 系统要求 |
 |---|---|---|---|
-| **Windows** | **v1.0.10** | [PhotoCull-Setup-1.0.10.msi](https://github.com/Jadis038/PhotoCull/releases/download/v1.0.10/PhotoCull-Setup-1.0.10.msi) | Windows 10 21H2+ / Windows 11，x64 |
+| **Windows** | **v1.1.0** | [PhotoCull-Setup-1.1.0.msi](https://github.com/Jadis038/PhotoCull/releases/download/v1.1.0/PhotoCull-Setup-1.1.0.msi) | Windows 10 21H2+ / Windows 11，x64 |
 | **macOS** | **1.0.5** | [PhotoCull-1.0.5-macOS-arm64.dmg](https://github.com/Jadis038/PhotoCull/releases/download/macos-v1.0.5/PhotoCull-1.0.5-macOS-arm64.dmg) | macOS 12+，Apple Silicon（M1/M2/M3/M4…） |
 
 - Windows 安装包约 57 MB，macOS 安装包约 1.9 MB。
-- 发布页：[Windows v1.0.10](https://github.com/Jadis038/PhotoCull/releases/tag/v1.0.10) ｜ [macOS 1.0.5](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
+- 发布页：[Windows v1.1.0](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.0) ｜ [macOS 1.0.5](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
 - 源码：[Windows/通用 `src/`](src/) ｜ [macOS `macos/`](macos/)
 
 ---
@@ -73,8 +73,10 @@
 
 ### Windows 支持
 
+- 全新中性暗房 UI（v1.1.0）：原生深色标题栏、暗色滚动条/下拉框/开关、2×2 曝光参数卡、零特效虚拟化缩略图条
 - Enter 100%、Z 适应窗口、0 清除星标、↑↓ 固定中心缩放、F11 全屏
 - S 保护锁定、数字标星、快捷键说明窗口
+- 可调/收起信息栏与缩略图条、Ctrl+方向键平移大图
 - 自包含 .NET 发布，每用户安装，免管理员权限
 - 缩略图全量预热与 Z8 100% 查看
 - 保护 / 星级状态持久化
@@ -110,7 +112,7 @@
 
 - 工具栏「帧针模式」默认开启；向下滚动缩略图条时，中线对准的图就是当前图，大图、信息栏、计数同步。
 - **macOS 1.0.5**：帧针固定在中线；鼠标滚轮一格切相邻一张；首尾靠两侧动态留白居中。
-- **Windows**：滚动缩略图条由帧针判定当前图；具体边界行为以 Windows 1.0.10 界面为准。
+- **Windows**：滚动缩略图条由帧针判定当前图；键盘选图与边界贴图行为自动同步。
 - 关闭帧针后，缩略图条恢复普通滚动/单击选择。
 
 ### 界面布局（macOS）
@@ -175,10 +177,10 @@
 
 ### Windows
 
-1. 下载 `PhotoCull-Setup-1.0.10.msi`，双击安装。
+1. 下载 `PhotoCull-Setup-1.1.0.msi`，双击安装。
 2. 每用户安装到 `%LOCALAPPDATA%\Programs\影·筛`，**免管理员权限**；静默安装：
    ```powershell
-   msiexec /i PhotoCull-Setup-1.0.10.msi /qn
+   msiexec /i PhotoCull-Setup-1.1.0.msi /qn
    ```
 3. 若 SmartScreen 提示“未知发布者”，点「更多信息 → 仍要运行」。
 4. 卸载不会删除照片、`筛选` 文件夹、索引或缓存。
@@ -198,7 +200,7 @@
 
 ## 自动更新
 
-- **Windows v1.0.10**：启动时检查 GitHub Releases，有新版本弹窗；用户同意后下载 MSI 并安装（默认走镜像；镜像失败或检测到 VPN 时走 GitHub 直连）。
+- **Windows v1.1.0**：启动时检查 GitHub Releases，有新版本弹窗；用户同意后下载 MSI 并安装（默认走镜像；镜像失败或检测到 VPN 时走 GitHub 直连）。
 - **macOS 1.0.5**：默认走 `gh-proxy.com` 镜像；镜像失败回退 GitHub；检测到 VPN 默认路由时 GitHub 优先。更新由用户确认后下载 DMG → 替换 `.app` → 重启。
 - 两端都可在设置里关闭“启动时检查更新”。
 - 手动检查：

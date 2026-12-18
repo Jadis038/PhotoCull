@@ -66,65 +66,153 @@ public static class ShortcutsWindow
         var win = new Window
         {
             Title = "快捷键说明 — 影·筛",
-            Width = 560,
-            SizeToContent = SizeToContent.Height,
-            MaxHeight = 720,
+            Width = 600,
+            Height = 680,
+            MinWidth = 480,
+            MinHeight = 420,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Background = new SolidColorBrush(Color.FromRgb(0x23, 0x23, 0x29)),
+            Background = new SolidColorBrush(Color.FromRgb(0x17, 0x17, 0x1B)),
+            Foreground = new SolidColorBrush(Color.FromRgb(0xF0, 0xF0, 0xF4)),
+            FontFamily = new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"),
             Owner = owner
         };
+        DarkTitleBar.Apply(win);
 
-        var root = new StackPanel { Margin = new Thickness(18) };
-        root.Children.Add(new TextBlock
+        var outer = new Grid();
+        outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        outer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        outer.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        // 顶部标题栏
+        var header = new Border
         {
-            Text = "快捷键说明",
-            FontSize = 17,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = Brushes.White,
-            Margin = new Thickness(0, 0, 0, 12)
-        });
+            Padding = new Thickness(22, 16, 22, 12),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x28, 0x28, 0x31)),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = new StackPanel
+            {
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "快捷键说明",
+                        FontSize = 17,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = new SolidColorBrush(Color.FromRgb(0xF4, 0xF4, 0xF7))
+                    },
+                    new TextBlock
+                    {
+                        Text = "所有键盘、鼠标与布局操作一览（Esc 关闭）",
+                        FontSize = 12,
+                        Foreground = new SolidColorBrush(Color.FromRgb(0x88, 0x88, 0x96)),
+                        Margin = new Thickness(0, 3, 0, 0)
+                    }
+                }
+            }
+        };
+        Grid.SetRow(header, 0);
+        outer.Children.Add(header);
+
+        // 内容区
+        var body = new StackPanel { Margin = new Thickness(20, 12, 20, 16) };
+        var cardBg = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x24));
+        var cardBorder = new SolidColorBrush(Color.FromRgb(0x2C, 0x2C, 0x36));
+        var keyBg = new SolidColorBrush(Color.FromRgb(0x28, 0x28, 0x32));
+        var keyBorder = new SolidColorBrush(Color.FromRgb(0x3B, 0x3B, 0x48));
+        var keyFg = new SolidColorBrush(Color.FromRgb(0xF0, 0xF0, 0xF5));
+        var descFg = new SolidColorBrush(Color.FromRgb(0xA6, 0xA6, 0xB4));
+        var secFg = new SolidColorBrush(Color.FromRgb(0x3B, 0x9B, 0xFF));
+        cardBg.Freeze(); cardBorder.Freeze(); keyBg.Freeze(); keyBorder.Freeze();
+        keyFg.Freeze(); descFg.Freeze(); secFg.Freeze();
 
         foreach (var (section, rows) in Sections)
         {
-            root.Children.Add(new TextBlock
+            body.Children.Add(new TextBlock
             {
                 Text = section,
-                FontSize = 13,
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(0x4F, 0xA8, 0xFF)),
-                Margin = new Thickness(0, 10, 0, 4)
+                Foreground = secFg,
+                Margin = new Thickness(2, 10, 0, 6)
             });
-            foreach (var (keys, desc) in rows)
+
+            var cardPanel = new StackPanel();
+            for (int i = 0; i < rows.Length; i++)
             {
-                var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) });
+                var (keys, desc) = rows[i];
+                var row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(178) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var k = new TextBlock { Text = keys, Foreground = new SolidColorBrush(Color.FromRgb(0xE8, 0xE8, 0xE8)), FontSize = 12.5 };
-                var d = new TextBlock { Text = desc, Foreground = new SolidColorBrush(Color.FromRgb(0x9A, 0x9A, 0xA6)), FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
-                Grid.SetColumn(k, 0);
+
+                var pill = new Border
+                {
+                    Background = keyBg,
+                    BorderBrush = keyBorder,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(8, 3, 8, 3),
+                    HorizontalAlignment = HorizontalAlignment.Left,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = keys, Foreground = keyFg, FontSize = 11.5, FontWeight = FontWeights.Medium }
+                };
+
+                var d = new TextBlock
+                {
+                    Text = desc,
+                    Foreground = descFg,
+                    FontSize = 12.5,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Grid.SetColumn(pill, 0);
                 Grid.SetColumn(d, 1);
-                row.Children.Add(k);
+                row.Children.Add(pill);
                 row.Children.Add(d);
-                root.Children.Add(row);
+                cardPanel.Children.Add(row);
             }
+
+            body.Children.Add(new Border
+            {
+                Background = cardBg,
+                BorderBrush = cardBorder,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 6, 12, 6),
+                Child = cardPanel
+            });
         }
 
+        var scroll = new ScrollViewer
+        {
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = body
+        };
+        Grid.SetRow(scroll, 1);
+        outer.Children.Add(scroll);
+
+        // 底部关闭栏
         var close = new Button
         {
             Content = "关闭",
-            Width = 96,
-            Height = 28,
-            Margin = new Thickness(0, 14, 0, 0),
+            Width = 92,
+            Margin = new Thickness(0),
             HorizontalAlignment = HorizontalAlignment.Right,
             IsCancel = true
         };
-        root.Children.Add(close);
+        if (Application.Current?.TryFindResource("ToolButton") is Style btnStyle)
+            close.Style = btnStyle;
 
-        win.Content = new ScrollViewer
+        var footer = new Border
         {
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-            Content = root
+            Padding = new Thickness(20, 10, 20, 14),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x28, 0x28, 0x31)),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Child = close
         };
+        Grid.SetRow(footer, 2);
+        outer.Children.Add(footer);
+
+        win.Content = outer;
         win.Show();
     }
 }

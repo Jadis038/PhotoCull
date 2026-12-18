@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel vm)
     {
         _vm = vm;
+        DarkTitleBar.Apply(this);
         InitializeComponent();
         _playheadUIReady = true;
 
@@ -1027,7 +1028,7 @@ public partial class MainWindow : Window
 
     private void OnSortDirChanged()
     {
-        SortDirButton.Content = Session.SortDescending ? "降序" : "升序";
+        SortDirButton.Content = Session.SortDescending ? "↓ 降序" : "↑ 升序";
         SortCombo.SelectedIndex = Session.SortMode switch
         {
             SortMode.TakenTime => 1,
@@ -1264,14 +1265,16 @@ public partial class MainWindow : Window
             InfoColumn.Width = new GridLength(0);
             InfoPanel.Visibility = Visibility.Collapsed;
             ColSplitter.Visibility = Visibility.Collapsed;
-            InfoPanelToggle.Content = "信息栏（已收起）";
+            InfoPanelToggle.Opacity = 0.52;
+            InfoPanelToggle.ToolTip = "展开右侧信息栏";
         }
         else
         {
             InfoColumn.Width = new GridLength(Math.Max(160, _savedInfoWidth));
             InfoPanel.Visibility = Visibility.Visible;
             ColSplitter.Visibility = Visibility.Visible;
-            InfoPanelToggle.Content = "信息栏";
+            InfoPanelToggle.Opacity = 1.0;
+            InfoPanelToggle.ToolTip = "收起右侧信息栏（拖动分隔条可调宽度）";
         }
         Session.Settings.InfoPanelCollapsed = collapsed;
         if (InfoColumn.Width.Value > 0.5) Session.Settings.InfoPanelWidth = InfoColumn.Width.Value;
@@ -1289,14 +1292,16 @@ public partial class MainWindow : Window
             ThumbRow.Height = new GridLength(0);
             ThumbPanel.Visibility = Visibility.Collapsed;
             RowSplitter.Visibility = Visibility.Collapsed;
-            ThumbPanelToggle.Content = "缩略图条（已收起）";
+            ThumbPanelToggle.Opacity = 0.52;
+            ThumbPanelToggle.ToolTip = "展开下方缩略图条";
         }
         else
         {
             ThumbRow.Height = new GridLength(Math.Max(120, _savedThumbHeight));
             ThumbPanel.Visibility = Visibility.Visible;
             RowSplitter.Visibility = Visibility.Visible;
-            ThumbPanelToggle.Content = "缩略图条";
+            ThumbPanelToggle.Opacity = 1.0;
+            ThumbPanelToggle.ToolTip = "收起下方缩略图条（拖动分隔条可调高度）";
         }
         Session.Settings.ThumbPanelCollapsed = collapsed;
         if (ThumbRow.Height.Value > 0.5) Session.Settings.ThumbPanelHeight = ThumbRow.Height.Value;
