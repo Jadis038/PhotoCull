@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $Repo    = if ($global:REPO) { $global:REPO } else { (Resolve-Path (Join-Path $PSScriptRoot '..')).Path }
 $Dist    = Join-Path $Repo 'dist\app'
 $OutDir  = Join-Path $Repo 'dist'
-$WixExe  = 'D:\DSH工作区\toolchain\wix\wix.exe'
+$WixExe  = if ($env:WIX_EXE -and (Test-Path $env:WIX_EXE)) { $env:WIX_EXE } else { Join-Path (Split-Path $Repo -Parent) 'toolchain\wix\wix.exe' }
 if (-not $Version) { $Version = '1.1.1' }
 if (-not $PkgCode) { $PkgCode = '{4A7C9E25-1B68-4F32-8D94-6E2F5A8C3D19}' }
 
