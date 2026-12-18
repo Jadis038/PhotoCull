@@ -1,4 +1,4 @@
-// 影·筛 / PhotoCull — 主窗口与交互
+// 影·筛 / PhotoCull — macOS 1.1.0 主窗口（原生 Liquid Glass 悬浮玻璃岛布局）
 import AppKit
 import ImageIO
 
@@ -7,11 +7,15 @@ final class RootDropView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.backgroundColor = StudioTheme.canvasBgCG
         registerForDraggedTypes([.fileURL])
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
+        wantsLayer = true
+        layer?.backgroundColor = StudioTheme.canvasBgCG
         registerForDraggedTypes([.fileURL])
     }
 
@@ -32,32 +36,50 @@ final class RootDropView: NSView {
     }
 }
 
+/// 顶部透明悬浮工具栏容器：空白区域可拖拽窗口
+private final class FloatingTopBarView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+}
+
 final class MainWindowController: NSWindowController, NSWindowDelegate {
     let session = ViewerSession()
 
     private let rootView = RootDropView()
-    private let topBar = NSView()
     private let canvas = ImageCanvasView()
+    private let topBar = FloatingTopBarView()
+    private let topGlassGroup = LiquidGlassGroup(spacing: 8)
     private let strip = ThumbnailStripView()
     private let sidebar = InfoSidebarView()
 
-    private let openButton = NSButton(title: "", target: nil, action: nil)
+    // 4 个悬浮液态玻璃胶囊岛
+    private let folderIsland = LiquidGlassSurface(radius: 19, variant: .regular, tint: StudioTheme.glassTintDark)
+    private let controlsIsland = LiquidGlassSurface(radius: 19, variant: .regular, tint: StudioTheme.glassTintDark)
+    private let counterIsland = LiquidGlassSurface(radius: 19, variant: .regular, tint: StudioTheme.markedGreenBg, rimColor: StudioTheme.markedGreenBdr)
+    private let utilityIsland = LiquidGlassSurface(radius: 19, variant: .regular, tint: StudioTheme.glassTintDark)
+
+    private let openButton = StudioButton(title: "打开文件夹", symbol: "folder", style: .primaryBlue)
     private let folderLabel = NSTextField(labelWithString: "未打开文件夹")
+    private let sortContainer = StudioCardView(background: StudioTheme.glassControlBg, border: StudioTheme.glassRimSubtle, radius: 13)
     private let sortPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let orderButton = NSButton(title: "", target: nil, action: nil)
-    private let modeControl = NSSegmentedControl(labels: ["复制", "移动"], trackingMode: .selectOne, target: nil, action: nil)
-    private let undoButton = NSButton(title: "", target: nil, action: nil)
+    private let orderButton = StudioButton(title: "", symbol: "arrow.up", style: .secondary)
+    private let modeSwitch = StudioModeSwitch(copyTitle: "复制", moveTitle: "移动")
+    private let needleButton = StudioButton(title: "帧针", symbol: "scope", style: .amberGoldToggle)
+
+    private let counterDot = NSView()
     private let counterLabel = NSTextField(labelWithString: "已筛 0 / 共 0")
-    private let settingsButton = NSButton(title: "", target: nil, action: nil)
-    private let needleCheckbox = NSButton(checkboxWithTitle: "帧针模式", target: nil, action: nil)
-    private let sidebarToggleButton = NSButton(title: "", target: nil, action: nil)
-    private let stripToggleButton = NSButton(title: "", target: nil, action: nil)
-    private let shortcutsButton = NSButton(title: "", target: nil, action: nil)
+
+    private let sidebarToggleButton = StudioButton(title: "", symbol: "sidebar.right", style: .ghost)
+    private let stripToggleButton = StudioButton(title: "", symbol: "rectangle.split.3x1", style: .ghost)
+    private let shortcutsButton = StudioButton(title: "", symbol: "keyboard", style: .ghost)
+    private let undoButton = StudioButton(title: "", symbol: "arrow.uturn.backward", style: .ghost)
+    private let settingsButton = StudioButton(title: "", symbol: "gearshape", style: .ghost)
+
     private let sidebarResizer = EdgeResizerView(axis: .vertical)
     private let stripResizer = EdgeResizerView(axis: .horizontal)
-    private let stripTopLine = NSBox()
+    private var topStackLeadingConstraint: NSLayoutConstraint!
     private var sidebarWidthConstraint: NSLayoutConstraint!
     private var stripHeightConstraint: NSLayoutConstraint!
+    private var stripTrailingConstraint: NSLayoutConstraint!
     private var shortcutsWindowController: ShortcutsWindowController?
 
     var canvasImageForTesting: CGImage? { canvas.image }
@@ -73,15 +95,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private var lastAlertDate = Date.distantPast
 
     init() {
+        NSApp.appearance = StudioTheme.darkAppearance
+
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1360, height: 900),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = AppInfo.name
-        window.minSize = NSSize(width: 1000, height: 850)
+        window.minSize = NSSize(width: 1020, height: 850)
         window.isReleasedWhenClosed = false
+        StudioTheme.styleWindow(window, hideTitle: true)
         window.center()
         super.init(window: window)
         window.delegate = self
@@ -108,170 +133,69 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     private func setupContent() {
         guard let window else { return }
         rootView.controller = self
+        rootView.appearance = StudioTheme.darkAppearance
         window.contentView = rootView
 
-        // 顶栏
-        topBar.translatesAutoresizingMaskIntoConstraints = false
-        topBar.wantsLayer = true
-        topBar.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        rootView.addSubview(topBar)
-
-        openButton.bezelStyle = .rounded
-        openButton.title = "打开文件夹"
-        openButton.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
-        openButton.imagePosition = .imageLeading
-        openButton.target = self
-        openButton.action = #selector(openFolderPressed)
-
-        folderLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        folderLabel.lineBreakMode = .byTruncatingMiddle
-        folderLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        folderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-
-        sortPopup.addItems(withTitles: SortKey.allCases.map { $0.label })
-        sortPopup.target = self
-        sortPopup.action = #selector(sortChanged)
-        sortPopup.toolTip = "排序方式"
-
-        orderButton.bezelStyle = .rounded
-        orderButton.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: "升序")
-        orderButton.target = self
-        orderButton.action = #selector(orderToggled)
-        orderButton.toolTip = "切换升序/降序"
-
-        modeControl.selectedSegment = 0
-        modeControl.target = self
-        modeControl.action = #selector(modeChanged)
-        modeControl.toolTip = "标记方式：复制到「筛选」或移动到「筛选」"
-
-        undoButton.bezelStyle = .rounded
-        undoButton.image = NSImage(systemSymbolName: "arrow.uturn.backward", accessibilityDescription: "撤销")
-        undoButton.isEnabled = false
-        undoButton.target = self
-        undoButton.action = #selector(undoPressed)
-        undoButton.toolTip = "撤销上一步（⌘Z）"
-
-        counterLabel.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        counterLabel.alignment = .right
-        counterLabel.setContentHuggingPriority(.required, for: .horizontal)
-
-        settingsButton.bezelStyle = .rounded
-        settingsButton.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: "设置")
-        settingsButton.target = self
-        settingsButton.action = #selector(settingsPressed)
-
-        needleCheckbox.state = AppSettings.shared.frameNeedleEnabled ? .on : .off
-        needleCheckbox.target = self
-        needleCheckbox.action = #selector(needleToggled)
-        needleCheckbox.toolTip = "帧针模式：滚动缩略图条，中心帧针对准的图片即当前图"
-
-        shortcutsButton.bezelStyle = .rounded
-        shortcutsButton.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: "快捷键")
-        shortcutsButton.toolTip = "快捷键说明"
-        shortcutsButton.target = self
-        shortcutsButton.action = #selector(shortcutsPressed)
-
-        sidebarToggleButton.bezelStyle = .rounded
-        sidebarToggleButton.image = NSImage(systemSymbolName: "sidebar.right", accessibilityDescription: "详细信息")
-            ?? NSImage(systemSymbolName: "info.circle", accessibilityDescription: "详细信息")
-        sidebarToggleButton.toolTip = "显示 / 收起详细信息栏"
-        sidebarToggleButton.target = self
-        sidebarToggleButton.action = #selector(sidebarTogglePressed)
-
-        stripToggleButton.bezelStyle = .rounded
-        stripToggleButton.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "缩略图条")
-        stripToggleButton.toolTip = "显示 / 收起下方缩略图条"
-        stripToggleButton.target = self
-        stripToggleButton.action = #selector(stripTogglePressed)
-
-        let spacer = NSView()
-        spacer.translatesAutoresizingMaskIntoConstraints = false
-        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-
-        let stack = NSStackView(views: [openButton, folderLabel, spacer, sortPopup, orderButton, modeControl, needleCheckbox, undoButton, counterLabel, sidebarToggleButton, stripToggleButton, shortcutsButton, settingsButton])
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        stack.orientation = .horizontal
-        stack.alignment = .centerY
-        stack.spacing = 8
-        topBar.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 14),
-            stack.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -14),
-            stack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            folderLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 120)
-        ])
-
-        let topSeparator = NSBox()
-        topSeparator.boxType = .separator
-        topSeparator.translatesAutoresizingMaskIntoConstraints = false
-        topBar.addSubview(topSeparator)
-
-        // 大图区
+        // 1. 全铺大图画布（底层，缩放到 100% 平移时照片可在液态玻璃岛下实时折射滑动）
         canvas.translatesAutoresizingMaskIntoConstraints = false
         rootView.addSubview(canvas)
 
-        // 缩略图条
+        // 2. 悬浮底部缩略图液态玻璃坞
         strip.translatesAutoresizingMaskIntoConstraints = false
         rootView.addSubview(strip)
 
-        // 信息栏
+        // 3. 悬浮右侧液态玻璃信息栏
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         rootView.addSubview(sidebar)
         sidebar.onCancelQueue = { [weak self] in self?.session.cancelAllOperations() }
 
-        stripTopLine.boxType = .separator
-        stripTopLine.translatesAutoresizingMaskIntoConstraints = false
-        rootView.addSubview(stripTopLine)
-
+        // 4. 悬浮液态玻璃分隔抓手
         sidebarResizer.translatesAutoresizingMaskIntoConstraints = false
         stripResizer.translatesAutoresizingMaskIntoConstraints = false
         rootView.addSubview(sidebarResizer)
         rootView.addSubview(stripResizer)
 
-        sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 300)
-        stripHeightConstraint = strip.heightAnchor.constraint(equalToConstant: 190)
+        // 5. 悬浮顶部液态玻璃工具栏（位于最顶层）
+        topBar.translatesAutoresizingMaskIntoConstraints = false
+        rootView.addSubview(topBar)
+        buildFloatingToolbar()
+
+        sidebarWidthConstraint = sidebar.widthAnchor.constraint(equalToConstant: 304)
+        stripHeightConstraint = strip.heightAnchor.constraint(equalToConstant: 184)
+        stripTrailingConstraint = strip.trailingAnchor.constraint(equalTo: rootView.trailingAnchor, constant: -324)
 
         NSLayoutConstraint.activate([
+            canvas.topAnchor.constraint(equalTo: rootView.topAnchor),
+            canvas.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
+            canvas.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
+            canvas.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+
             topBar.topAnchor.constraint(equalTo: rootView.topAnchor),
             topBar.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
             topBar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
-            topBar.heightAnchor.constraint(equalToConstant: 52),
+            topBar.heightAnchor.constraint(equalToConstant: 56),
 
-            topSeparator.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
-            topSeparator.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
-            topSeparator.bottomAnchor.constraint(equalTo: topBar.bottomAnchor),
-            topSeparator.heightAnchor.constraint(equalToConstant: 1),
-
-            sidebar.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            sidebar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor),
-            sidebar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+            sidebar.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 4),
+            sidebar.trailingAnchor.constraint(equalTo: rootView.trailingAnchor, constant: -10),
+            sidebar.bottomAnchor.constraint(equalTo: rootView.bottomAnchor, constant: -10),
             sidebarWidthConstraint,
 
-            strip.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
-            strip.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor),
-            strip.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+            strip.leadingAnchor.constraint(equalTo: rootView.leadingAnchor, constant: 10),
+            stripTrailingConstraint,
+            strip.bottomAnchor.constraint(equalTo: rootView.bottomAnchor, constant: -10),
             stripHeightConstraint,
 
-            stripTopLine.leadingAnchor.constraint(equalTo: strip.leadingAnchor),
-            stripTopLine.trailingAnchor.constraint(equalTo: strip.trailingAnchor),
-            stripTopLine.topAnchor.constraint(equalTo: strip.topAnchor),
-            stripTopLine.heightAnchor.constraint(equalToConstant: 1),
-
-            canvas.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            canvas.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
-            canvas.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor),
-            canvas.bottomAnchor.constraint(equalTo: strip.topAnchor),
-
-            sidebarResizer.centerXAnchor.constraint(equalTo: sidebar.leadingAnchor),
-            sidebarResizer.topAnchor.constraint(equalTo: topBar.bottomAnchor),
-            sidebarResizer.bottomAnchor.constraint(equalTo: rootView.bottomAnchor),
+            sidebarResizer.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: -1),
+            sidebarResizer.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 12),
+            sidebarResizer.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -12),
             sidebarResizer.widthAnchor.constraint(equalToConstant: 8),
 
-            stripResizer.leadingAnchor.constraint(equalTo: rootView.leadingAnchor),
-            stripResizer.trailingAnchor.constraint(equalTo: sidebar.leadingAnchor),
-            stripResizer.centerYAnchor.constraint(equalTo: strip.topAnchor),
+            stripResizer.leadingAnchor.constraint(equalTo: strip.leadingAnchor, constant: 14),
+            stripResizer.trailingAnchor.constraint(equalTo: strip.trailingAnchor, constant: -14),
+            stripResizer.bottomAnchor.constraint(equalTo: strip.topAnchor, constant: -1),
             stripResizer.heightAnchor.constraint(equalToConstant: 8)
         ])
+
         configurePaneResizing()
 
         canvas.onZoomReachedFull = { [weak self] in
@@ -302,6 +226,191 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    private func buildFloatingToolbar() {
+        topGlassGroup.translatesAutoresizingMaskIntoConstraints = false
+        topBar.addSubview(topGlassGroup)
+
+        topStackLeadingConstraint = topGlassGroup.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 78)
+        NSLayoutConstraint.activate([
+            topStackLeadingConstraint,
+            topGlassGroup.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            topGlassGroup.centerYAnchor.constraint(equalTo: topBar.centerYAnchor, constant: 1),
+            topGlassGroup.heightAnchor.constraint(equalToConstant: 38)
+        ])
+
+        // 岛 1：打开文件夹 + 文件夹名
+        openButton.contentInsets = NSEdgeInsets(top: 0, left: 11, bottom: 0, right: 12)
+        openButton.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        openButton.cornerRadius = 14
+        openButton.target = self
+        openButton.action = #selector(openFolderPressed)
+        openButton.toolTip = "打开照片文件夹（⌘O）"
+
+        folderLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        folderLabel.textColor = StudioTheme.textLabel
+        folderLabel.lineBreakMode = .byTruncatingMiddle
+        folderLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        folderLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let folderStack = NSStackView(views: [openButton, folderLabel])
+        folderStack.orientation = .horizontal
+        folderStack.alignment = .centerY
+        folderStack.spacing = 10
+        folderStack.translatesAutoresizingMaskIntoConstraints = false
+        folderIsland.translatesAutoresizingMaskIntoConstraints = false
+        folderIsland.contentContainer.addSubview(folderStack)
+        NSLayoutConstraint.activate([
+            folderIsland.heightAnchor.constraint(equalToConstant: 38),
+            folderStack.leadingAnchor.constraint(equalTo: folderIsland.contentContainer.leadingAnchor, constant: 5),
+            folderStack.trailingAnchor.constraint(equalTo: folderIsland.contentContainer.trailingAnchor, constant: -14),
+            folderStack.centerYAnchor.constraint(equalTo: folderIsland.contentContainer.centerYAnchor),
+            folderLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 70),
+            folderLabel.widthAnchor.constraint(lessThanOrEqualToConstant: 240)
+        ])
+
+        // 岛 2：排序 + 方向 + 复制/移动 + 帧针
+        sortContainer.translatesAutoresizingMaskIntoConstraints = false
+        sortPopup.isBordered = false
+        sortPopup.appearance = StudioTheme.darkAppearance
+        sortPopup.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        sortPopup.contentTintColor = StudioTheme.textPrimary
+        sortPopup.addItems(withTitles: SortKey.allCases.map { $0.label })
+        sortPopup.target = self
+        sortPopup.action = #selector(sortChanged)
+        sortPopup.toolTip = "排序方式"
+        sortPopup.translatesAutoresizingMaskIntoConstraints = false
+        sortContainer.addSubview(sortPopup)
+        NSLayoutConstraint.activate([
+            sortContainer.heightAnchor.constraint(equalToConstant: 28),
+            sortPopup.leadingAnchor.constraint(equalTo: sortContainer.leadingAnchor, constant: 8),
+            sortPopup.trailingAnchor.constraint(equalTo: sortContainer.trailingAnchor, constant: -5),
+            sortPopup.centerYAnchor.constraint(equalTo: sortContainer.centerYAnchor)
+        ])
+
+        orderButton.contentInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+        orderButton.cornerRadius = 14
+        orderButton.target = self
+        orderButton.action = #selector(orderToggled)
+        orderButton.toolTip = "切换升序 / 降序"
+
+        modeSwitch.toolTip = "标记方式：复制到「筛选」或移动到「筛选」（移动模式将移除原位文件）"
+        modeSwitch.onModeChanged = { [weak self] mode in
+            self?.modeSwitched(mode)
+        }
+
+        needleButton.contentInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 11)
+        needleButton.cornerRadius = 14
+        needleButton.isToggledOn = AppSettings.shared.frameNeedleEnabled
+        needleButton.target = self
+        needleButton.action = #selector(needleToggled)
+        needleButton.toolTip = "帧针模式：滚动缩略图条，中心帧针对准的图片即当前图"
+
+        let ctrlStack = NSStackView(views: [sortContainer, orderButton, modeSwitch, needleButton])
+        ctrlStack.orientation = .horizontal
+        ctrlStack.alignment = .centerY
+        ctrlStack.spacing = 6
+        ctrlStack.translatesAutoresizingMaskIntoConstraints = false
+        controlsIsland.translatesAutoresizingMaskIntoConstraints = false
+        controlsIsland.contentContainer.addSubview(ctrlStack)
+        NSLayoutConstraint.activate([
+            controlsIsland.heightAnchor.constraint(equalToConstant: 38),
+            ctrlStack.leadingAnchor.constraint(equalTo: controlsIsland.contentContainer.leadingAnchor, constant: 6),
+            ctrlStack.trailingAnchor.constraint(equalTo: controlsIsland.contentContainer.trailingAnchor, constant: -6),
+            ctrlStack.centerYAnchor.constraint(equalTo: controlsIsland.contentContainer.centerYAnchor)
+        ])
+
+        // 岛 3：翠绿液态玻璃计数胶囊
+        counterDot.translatesAutoresizingMaskIntoConstraints = false
+        counterDot.wantsLayer = true
+        counterDot.layer?.backgroundColor = StudioTheme.markedGreenCG
+        counterDot.layer?.cornerRadius = 3.5
+
+        counterLabel.translatesAutoresizingMaskIntoConstraints = false
+        counterLabel.font = StudioTheme.monoDigit(12, weight: .semibold)
+        counterLabel.textColor = StudioTheme.markedGreen
+        counterLabel.setContentHuggingPriority(.required, for: .horizontal)
+
+        counterIsland.translatesAutoresizingMaskIntoConstraints = false
+        counterIsland.contentContainer.addSubview(counterDot)
+        counterIsland.contentContainer.addSubview(counterLabel)
+        NSLayoutConstraint.activate([
+            counterIsland.heightAnchor.constraint(equalToConstant: 38),
+            counterDot.leadingAnchor.constraint(equalTo: counterIsland.contentContainer.leadingAnchor, constant: 13),
+            counterDot.centerYAnchor.constraint(equalTo: counterIsland.contentContainer.centerYAnchor),
+            counterDot.widthAnchor.constraint(equalToConstant: 7),
+            counterDot.heightAnchor.constraint(equalToConstant: 7),
+            counterLabel.leadingAnchor.constraint(equalTo: counterDot.trailingAnchor, constant: 7),
+            counterLabel.trailingAnchor.constraint(equalTo: counterIsland.contentContainer.trailingAnchor, constant: -14),
+            counterLabel.centerYAnchor.constraint(equalTo: counterIsland.contentContainer.centerYAnchor)
+        ])
+
+        // 岛 4：工具图标胶囊
+        for btn in [sidebarToggleButton, stripToggleButton, shortcutsButton, undoButton, settingsButton] {
+            btn.contentInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 6)
+            btn.cornerRadius = 14
+        }
+        sidebarToggleButton.activeAccentColor = StudioTheme.accentBlue
+        sidebarToggleButton.toolTip = "显示 / 收起右侧信息栏"
+        sidebarToggleButton.target = self
+        sidebarToggleButton.action = #selector(sidebarTogglePressed)
+
+        stripToggleButton.activeAccentColor = StudioTheme.accentBlue
+        stripToggleButton.toolTip = "显示 / 收起下方缩略图条"
+        stripToggleButton.target = self
+        stripToggleButton.action = #selector(stripTogglePressed)
+
+        shortcutsButton.toolTip = "快捷键说明"
+        shortcutsButton.target = self
+        shortcutsButton.action = #selector(shortcutsPressed)
+
+        undoButton.isEnabled = false
+        undoButton.toolTip = "撤销上一步（⌘Z）"
+        undoButton.target = self
+        undoButton.action = #selector(undoPressed)
+
+        settingsButton.toolTip = "设置（⌘,）"
+        settingsButton.target = self
+        settingsButton.action = #selector(settingsPressed)
+
+        let utilStack = NSStackView(views: [sidebarToggleButton, stripToggleButton, shortcutsButton, undoButton, settingsButton])
+        utilStack.orientation = .horizontal
+        utilStack.alignment = .centerY
+        utilStack.spacing = 4
+        utilStack.translatesAutoresizingMaskIntoConstraints = false
+        utilityIsland.translatesAutoresizingMaskIntoConstraints = false
+        utilityIsland.contentContainer.addSubview(utilStack)
+        NSLayoutConstraint.activate([
+            utilityIsland.heightAnchor.constraint(equalToConstant: 38),
+            utilStack.leadingAnchor.constraint(equalTo: utilityIsland.contentContainer.leadingAnchor, constant: 6),
+            utilStack.trailingAnchor.constraint(equalTo: utilityIsland.contentContainer.trailingAnchor, constant: -6),
+            utilStack.centerYAnchor.constraint(equalTo: utilityIsland.contentContainer.centerYAnchor)
+        ])
+
+        let spacer = NSView()
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        spacer.setContentHuggingPriority(.init(1), for: .horizontal)
+
+        let outerRow = NSStackView(views: [folderIsland, spacer, controlsIsland, counterIsland, utilityIsland])
+        outerRow.orientation = .horizontal
+        outerRow.alignment = .centerY
+        outerRow.spacing = 8
+        outerRow.translatesAutoresizingMaskIntoConstraints = false
+        topGlassGroup.contentContainer.addSubview(outerRow)
+        NSLayoutConstraint.activate([
+            outerRow.leadingAnchor.constraint(equalTo: topGlassGroup.contentContainer.leadingAnchor),
+            outerRow.trailingAnchor.constraint(equalTo: topGlassGroup.contentContainer.trailingAnchor),
+            outerRow.topAnchor.constraint(equalTo: topGlassGroup.contentContainer.topAnchor),
+            outerRow.bottomAnchor.constraint(equalTo: topGlassGroup.contentContainer.bottomAnchor)
+        ])
+    }
+
+    private func updateCanvasSafeInsets() {
+        let rightInset: CGFloat = sidebar.isHidden ? 12 : (sidebarWidthConstraint.constant + 20)
+        let bottomInset: CGFloat = strip.isHidden ? 12 : (stripHeightConstraint.constant + 20)
+        stripTrailingConstraint.constant = sidebar.isHidden ? -10 : -(sidebarWidthConstraint.constant + 20)
+        canvas.viewportInsets = NSEdgeInsets(top: 62, left: 12, bottom: bottomInset, right: rightInset)
+    }
+
     private func cachedThumbnail(for item: PhotoItem) -> CGImage? {
         let key = ThumbnailCache.cacheKey(url: item.decodeURL, size: item.size, mtime: item.mtime, kind: .thumb)
         return session.memoryCache.image(for: key)
@@ -313,6 +422,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         session.onFolderOpened = { [weak self] summary in
             guard let self else { return }
             self.folderLabel.stringValue = summary.folder.lastPathComponent
+            self.folderLabel.textColor = StudioTheme.textPrimary
             self.folderLabel.toolTip = summary.folder.path
             self.window?.subtitle = summary.folder.lastPathComponent
             self.strip.setItems(self.session.items)
@@ -439,7 +549,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         sidebar.update(item: item)
         canvas.setImage(nil, identity: item.url.path,
                         nativeSize: item.nativeDisplaySize ?? .zero,
-                        resetZoom: true, placeholder: "正在加载 \(item.name)…")
+                        resetZoom: true, placeholder: "正在解码 \(item.name)…")
         if let index = session.items.firstIndex(where: { $0 === item }) {
             strip.setSelected(index: index, scroll: true)
         }
@@ -475,6 +585,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func openFolderPanel() {
         let panel = NSOpenPanel()
+        panel.appearance = StudioTheme.darkAppearance
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
@@ -519,8 +630,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         syncSettingsUI()
     }
 
-    @objc private func modeChanged() {
-        AppSettings.shared.operationMode = modeControl.selectedSegment == 0 ? .copy : .move
+    private func modeSwitched(_ mode: OperationMode) {
+        AppSettings.shared.operationMode = mode
         NotificationCenter.default.post(name: .photoCullSettingsChanged, object: nil)
     }
 
@@ -566,25 +677,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     private func syncSettingsUI() {
-        modeControl.selectedSegment = AppSettings.shared.operationMode == .copy ? 0 : 1
+        modeSwitch.setMode(AppSettings.shared.operationMode)
         let sortKeys = SortKey.allCases
         if let index = sortKeys.firstIndex(of: AppSettings.shared.sortKey) {
             sortPopup.selectItem(at: index)
         }
-        orderButton.image = NSImage(systemSymbolName: AppSettings.shared.sortOrder == .ascending ? "arrow.up" : "arrow.down",
-                                    accessibilityDescription: AppSettings.shared.sortOrder.label)
+        orderButton.symbolName = AppSettings.shared.sortOrder == .ascending ? "arrow.up" : "arrow.down"
+        orderButton.toolTip = "当前\(AppSettings.shared.sortOrder.label)，点击切换"
+        needleButton.isToggledOn = AppSettings.shared.frameNeedleEnabled
     }
 
     // MARK: - 侧栏 / 缩略图条布局
 
     private var maxSidebarWidth: CGFloat {
         let width = window?.contentView?.bounds.width ?? 1360
-        return max(320, min(640, width - 360))
+        return max(320, min(640, width - 380))
     }
 
     private var maxStripHeight: CGFloat {
         let height = window?.contentView?.bounds.height ?? 900
-        return max(160, height - 52 - 160)
+        return max(160, height - 76 - 170)
     }
 
     private func clamp(_ value: CGFloat, _ lower: CGFloat, _ upper: CGFloat) -> CGFloat {
@@ -593,21 +705,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     private func configurePaneResizing() {
         let settings = AppSettings.shared
-        let width = clamp(CGFloat(settings.sidebarWidth), 240, maxSidebarWidth)
-        let height = clamp(CGFloat(settings.stripHeight), 100, maxStripHeight)
+        let width = clamp(CGFloat(settings.sidebarWidth), 252, maxSidebarWidth)
+        let height = clamp(CGFloat(settings.stripHeight), 108, maxStripHeight)
         sidebarWidthConstraint.constant = settings.sidebarCollapsed ? 0 : width
         stripHeightConstraint.constant = settings.stripCollapsed ? 0 : height
         sidebar.isHidden = settings.sidebarCollapsed
         strip.isHidden = settings.stripCollapsed
         sidebarResizer.isHidden = settings.sidebarCollapsed
         stripResizer.isHidden = settings.stripCollapsed
-        stripTopLine.isHidden = settings.stripCollapsed
-        updatePaneButtonTints()
+        updatePaneButtonStates()
+        updateCanvasSafeInsets()
 
         sidebarResizer.onDrag = { [weak self] delta in
             guard let self, !self.sidebar.isHidden else { return }
-            let newWidth = self.clamp(self.sidebarWidthConstraint.constant - delta, 240, self.maxSidebarWidth)
+            let newWidth = self.clamp(self.sidebarWidthConstraint.constant - delta, 252, self.maxSidebarWidth)
             self.sidebarWidthConstraint.constant = newWidth
+            self.updateCanvasSafeInsets()
             self.rootView.layoutSubtreeIfNeeded()
         }
         sidebarResizer.onEnd = { [weak self] in
@@ -620,8 +733,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
         stripResizer.onDrag = { [weak self] delta in
             guard let self, !self.strip.isHidden else { return }
-            let newHeight = self.clamp(self.stripHeightConstraint.constant + delta, 100, self.maxStripHeight)
+            let newHeight = self.clamp(self.stripHeightConstraint.constant + delta, 108, self.maxStripHeight)
             self.stripHeightConstraint.constant = newHeight
+            self.updateCanvasSafeInsets()
             self.rootView.layoutSubtreeIfNeeded()
         }
         stripResizer.onEnd = { [weak self] in
@@ -633,9 +747,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private func updatePaneButtonTints() {
-        sidebarToggleButton.contentTintColor = sidebar.isHidden ? NSColor.secondaryLabelColor : NSColor.controlAccentColor
-        stripToggleButton.contentTintColor = strip.isHidden ? NSColor.secondaryLabelColor : NSColor.controlAccentColor
+    private func updatePaneButtonStates() {
+        sidebarToggleButton.isToggledOn = !sidebar.isHidden
+        sidebarToggleButton.alphaValueOverride = sidebar.isHidden ? 0.5 : 1.0
+        stripToggleButton.isToggledOn = !strip.isHidden
+        stripToggleButton.alphaValueOverride = strip.isHidden ? 0.5 : 1.0
     }
 
     private func setSidebarCollapsed(_ collapsed: Bool) {
@@ -646,10 +762,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             sidebarResizer.isHidden = true
         } else {
             sidebar.isHidden = false
-            sidebarWidthConstraint.constant = clamp(CGFloat(AppSettings.shared.sidebarWidth), 240, maxSidebarWidth)
+            sidebarWidthConstraint.constant = clamp(CGFloat(AppSettings.shared.sidebarWidth), 252, maxSidebarWidth)
             sidebarResizer.isHidden = false
         }
-        updatePaneButtonTints()
+        updatePaneButtonStates()
+        updateCanvasSafeInsets()
         rootView.layoutSubtreeIfNeeded()
     }
 
@@ -659,14 +776,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             stripHeightConstraint.constant = 0
             strip.isHidden = true
             stripResizer.isHidden = true
-            stripTopLine.isHidden = true
         } else {
             strip.isHidden = false
-            stripHeightConstraint.constant = clamp(CGFloat(AppSettings.shared.stripHeight), 100, maxStripHeight)
+            stripHeightConstraint.constant = clamp(CGFloat(AppSettings.shared.stripHeight), 108, maxStripHeight)
             stripResizer.isHidden = false
-            stripTopLine.isHidden = false
         }
-        updatePaneButtonTints()
+        updatePaneButtonStates()
+        updateCanvasSafeInsets()
         rootView.layoutSubtreeIfNeeded()
     }
 
@@ -790,8 +906,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     @objc private func needleToggled() {
-        let enabled = needleCheckbox.state == .on
+        let enabled = !AppSettings.shared.frameNeedleEnabled
         AppSettings.shared.frameNeedleEnabled = enabled
+        needleButton.isToggledOn = enabled
         strip.setNeedleEnabled(enabled)
     }
 
@@ -858,17 +975,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     func showAbout() {
         let alert = NSAlert()
-        alert.messageText = "\(AppInfo.name)  \(AppInfo.version)"
+        alert.messageText = "\(AppInfo.name)  v\(AppInfo.version)"
         alert.informativeText = """
-        开源照片筛选工具 · 复制到「筛选」而不动原文件
+        macOS 原生 Liquid Glass 照片筛选工具 · 复制到「筛选」而不动原文件
 
-        作者：\(AppInfo.author)
+        制作：\(AppInfo.author)
+        软件图标：Ho Wing Own（YSLGOG）
         \(AppInfo.testCredit)
-        \(AppInfo.aiCredit)
+        开发协作：DeepSeek / GLM / Gemini 系列 AI
         主代码许可：MIT
         RAW 解码：macOS ImageIO 系统框架
-        图标：Ho Wing Own（YSLGOG）
-        界面图标：系统 SF Symbols
+        界面材质：macOS 原生 Liquid Glass（NSGlassEffectView）
 
         数据目录：~/Library/Application Support/影·筛
         点击左上角红色按钮会直接退出应用。
@@ -903,17 +1020,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         true
     }
 
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        topStackLeadingConstraint.constant = 16
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        topStackLeadingConstraint.constant = 78
+    }
+
     func windowDidResize(_ notification: Notification) {
-        guard !sidebar.isHidden else {
-            if !strip.isHidden {
-                stripHeightConstraint.constant = clamp(stripHeightConstraint.constant, 100, maxStripHeight)
-            }
-            return
+        if !sidebar.isHidden {
+            sidebarWidthConstraint.constant = clamp(sidebarWidthConstraint.constant, 252, maxSidebarWidth)
         }
-        sidebarWidthConstraint.constant = clamp(sidebarWidthConstraint.constant, 240, maxSidebarWidth)
         if !strip.isHidden {
-            stripHeightConstraint.constant = clamp(stripHeightConstraint.constant, 100, maxStripHeight)
+            stripHeightConstraint.constant = clamp(stripHeightConstraint.constant, 108, maxStripHeight)
         }
+        updateCanvasSafeInsets()
         rootView.layoutSubtreeIfNeeded()
     }
 
@@ -925,7 +1047,6 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        // 首次打开窗口时让大图区成为第一响应者，方向键可用
         if window?.firstResponder === window {
             window?.makeFirstResponder(canvas)
         }

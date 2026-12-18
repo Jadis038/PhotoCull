@@ -1,4 +1,4 @@
-// 影·筛 / PhotoCull — 下方横向缩略图条（虚拟化）
+// 影·筛 / PhotoCull — 下方悬浮液态玻璃缩略图坞（单容器 NSGlassEffectView + 零阴影零模糊虚拟化单元）
 import AppKit
 import ImageIO
 
@@ -38,6 +38,8 @@ final class HorizontalWheelScrollView: NSScrollView {
 final class ThumbnailStripView: NSView {
     static let cellIdentifier = NSUserInterfaceItemIdentifier("PhotoThumbCell")
 
+    // 外层单一原生 Liquid Glass 玻璃坞（千张缩略图共用单层 GPU 材质，细胞内零模糊/零阴影）
+    private let glassDock = LiquidGlassSurface(radius: 18, variant: .regular, tint: StudioTheme.glassTintPanel)
     private let scrollView = HorizontalWheelScrollView()
     private let collectionView = NSCollectionView()
     private let flowLayout = NSCollectionViewFlowLayout()
@@ -73,7 +75,17 @@ final class ThumbnailStripView: NSView {
 
     private func setup() {
         wantsLayer = true
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.105, alpha: 1).cgColor
+        layer?.cornerRadius = 18
+        layer?.masksToBounds = true
+
+        glassDock.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(glassDock)
+        NSLayoutConstraint.activate([
+            glassDock.leadingAnchor.constraint(equalTo: leadingAnchor),
+            glassDock.trailingAnchor.constraint(equalTo: trailingAnchor),
+            glassDock.topAnchor.constraint(equalTo: topAnchor),
+            glassDock.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
 
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.hasHorizontalScroller = true
@@ -84,10 +96,10 @@ final class ThumbnailStripView: NSView {
         addSubview(scrollView)
 
         flowLayout.scrollDirection = .horizontal
-        flowLayout.itemSize = NSSize(width: 176, height: 158)
+        flowLayout.itemSize = NSSize(width: 172, height: 154)
         flowLayout.minimumLineSpacing = 8
         flowLayout.minimumInteritemSpacing = 8
-        flowLayout.sectionInset = NSEdgeInsets(top: 8, left: 10, bottom: 8, right: 10)
+        flowLayout.sectionInset = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
 
         collectionView.collectionViewLayout = flowLayout
         collectionView.isSelectable = false
@@ -115,9 +127,8 @@ final class ThumbnailStripView: NSView {
             needleView.leadingAnchor.constraint(equalTo: leadingAnchor),
             needleView.trailingAnchor.constraint(equalTo: trailingAnchor),
             needleView.topAnchor.constraint(equalTo: topAnchor),
-            needleView.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
-        NSLayoutConstraint.activate([
+            needleView.bottomAnchor.constraint(equalTo: bottomAnchor),
+
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.topAnchor.constraint(equalTo: topAnchor),
@@ -126,8 +137,8 @@ final class ThumbnailStripView: NSView {
 
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
         emptyLabel.alignment = .center
-        emptyLabel.textColor = NSColor.secondaryLabelColor
-        emptyLabel.font = NSFont.systemFont(ofSize: 13)
+        emptyLabel.textColor = StudioTheme.textLabel
+        emptyLabel.font = NSFont.systemFont(ofSize: 12.5)
         addSubview(emptyLabel)
         NSLayoutConstraint.activate([
             emptyLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
@@ -156,19 +167,17 @@ final class ThumbnailStripView: NSView {
         return max(1, value > 1 ? value : bounds.width)
     }
 
-    /// 缩略图随下方条高度自适应；宽度保持接近 1.12:1 的卡片比例
     private var itemHeight: CGFloat {
-        max(96, bounds.height - 26)
+        max(88, bounds.height - 28)
     }
 
     private var itemWidth: CGFloat {
-        max(120, itemHeight * 1.12)
+        max(114, itemHeight * 1.12)
     }
 
-    /// 帧针模式下左右留出半屏空白，保证第一张和最后一张也能滚到正中央
     private var sideInset: CGFloat {
-        guard needleEnabled else { return 10 }
-        return max(10, (viewportWidth - itemWidth) / 2)
+        guard needleEnabled else { return 12 }
+        return max(12, (viewportWidth - itemWidth) / 2)
     }
 
     private func updateItemMetrics() {
@@ -181,7 +190,7 @@ final class ThumbnailStripView: NSView {
     }
 
     private func updateLayoutInsets() {
-        let inset = NSEdgeInsets(top: 8, left: sideInset, bottom: 8, right: sideInset)
+        let inset = NSEdgeInsets(top: 10, left: sideInset, bottom: 10, right: sideInset)
         if abs(flowLayout.sectionInset.left - inset.left) > 0.5 {
             flowLayout.sectionInset = inset
             flowLayout.invalidateLayout()
@@ -189,7 +198,7 @@ final class ThumbnailStripView: NSView {
     }
 
     private func updateCollectionFrame() {
-        let height = max(bounds.height, itemHeight + 16)
+        let height = max(bounds.height, itemHeight + 20)
         let side = sideInset
         let content = side * 2 + CGFloat(items.count) * itemWidth + CGFloat(max(0, items.count - 1)) * 8
         let width = max(viewportWidth, content)
@@ -221,13 +230,8 @@ final class ThumbnailStripView: NSView {
             if scroll { revealIndexIfNeeded(index) }
             return
         }
-        if fromNeedle {
-            // 帧针驱动的选择：滚动位置和针的位置都已经就位，绝不能再滚一次
-            return
-        }
-        if scroll {
-            syncNeedleToItem(index)
-        }
+        if fromNeedle { return }
+        if scroll { syncNeedleToItem(index) }
     }
 
     // MARK: - 帧针模式
@@ -267,7 +271,6 @@ final class ThumbnailStripView: NSView {
         needleView.needleX = bounds.midX
     }
 
-    /// 程序化选图：把该项带到帧针下；能居中就居中，否则贴图并暂停判定
     private func syncNeedleToItem(_ index: Int) {
         guard needleEnabled, index >= 0, index < items.count else { return }
         collectionView.layoutSubtreeIfNeeded()
@@ -294,7 +297,6 @@ final class ThumbnailStripView: NSView {
         onNeedleSelect?(candidate)
     }
 
-    /// 普通鼠标滚轮：一格切相邻一张，帧针保持在正中
     private func stepBy(_ direction: Int) {
         guard needleEnabled, !items.isEmpty, direction != 0 else { return }
         let current = selectedIndex >= 0 ? selectedIndex : 0
@@ -309,8 +311,6 @@ final class ThumbnailStripView: NSView {
         onNeedleSelect?(target)
     }
 
-    /// 仅当选中项不在可视范围内时，最小幅度滚动把它露出来；
-    /// 绝不把选中项强制放到最左边，保留用户当前的滚动位置。
     private func revealIndexIfNeeded(_ index: Int, attempt: Int = 0) {
         DispatchQueue.main.async { [weak self] in
             guard let self, index >= 0, index < self.items.count else { return }
@@ -326,7 +326,7 @@ final class ThumbnailStripView: NSView {
             }
             let visible = self.scrollView.contentView.bounds
             let frame = attributes.frame
-            let margin: CGFloat = 10
+            let margin: CGFloat = 12
             var targetX = visible.origin.x
             if frame.minX < visible.minX + margin {
                 targetX = frame.minX - margin
@@ -428,13 +428,13 @@ extension ThumbnailStripView: NSCollectionViewDataSource {
     }
 }
 
-// MARK: - 缩略图单元
+// MARK: - 缩略图单元（零阴影、零单元格模糊、纯 CALayer 同心圆角 + 静态复用颜色）
 
 final class ThumbnailCollectionItem: NSCollectionViewItem {
     var cellView: ThumbnailItemView!
 
     override func loadView() {
-        cellView = ThumbnailItemView(frame: NSRect(x: 0, y: 0, width: 176, height: 158))
+        cellView = ThumbnailItemView(frame: NSRect(x: 0, y: 0, width: 172, height: 154))
         view = cellView
     }
 
@@ -443,19 +443,60 @@ final class ThumbnailCollectionItem: NSCollectionViewItem {
     }
 }
 
+/// 22×22 翠绿圆点 + 居中矢量对勾（纯 CALayer + CAShapeLayer，零阴影开销）
+private final class CheckmarkCircleView: NSView {
+    private let checkLayer = CAShapeLayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.backgroundColor = StudioTheme.markedGreenCG
+        layer?.cornerRadius = 11
+
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 6.2, y: 10.8))
+        path.addLine(to: CGPoint(x: 9.6, y: 7.4))
+        path.addLine(to: CGPoint(x: 15.8, y: 14.2))
+        checkLayer.path = path
+        checkLayer.fillColor = nil
+        checkLayer.strokeColor = NSColor.white.cgColor
+        checkLayer.lineWidth = 2.2
+        checkLayer.lineCap = .round
+        checkLayer.lineJoin = .round
+        layer?.addSublayer(checkLayer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+}
+
+private final class FlippedFrameView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 final class ThumbnailItemView: NSView {
+    // 严格上下两行：上方同心圆角画框 + 下方固定高度文件名栏
+    private let imageFrameView = FlippedFrameView()
     private let imageView = NSImageView()
-    private let nameLabel = NSTextField(labelWithString: "")
-    private let checkBadge = NSImageView()
-    private let lockBadge = NSTextField(labelWithString: "🔒")
-    private let starBadge = NSTextField(labelWithString: "")
-    private let spinner = NSProgressIndicator()
     private let overlay = NSView()
+    private let checkBadge = CheckmarkCircleView(frame: NSRect(x: 0, y: 0, width: 22, height: 22))
+    private let auxCapsule = NSView()
+    private let auxLabel = NSTextField(labelWithString: "")
+    private let spinner = NSProgressIndicator()
     private let unsupportedLabel = NSTextField(labelWithString: "无法预览")
+    private let nameLabel = NSTextField(labelWithString: "")
 
     private var baseImage: CGImage?
     private var displayedMarkState: MarkState = .none
-    var isSelectedItem = false { didSet { updateBorder() } }
+    private var isHovered = false
+    private var trackingArea: NSTrackingArea?
+
+    var isSelectedItem = false {
+        didSet {
+            if oldValue != isSelectedItem { updateCardAppearance() }
+        }
+    }
 
     private(set) var itemPath: String = ""
     private weak var item: PhotoItem?
@@ -474,119 +515,161 @@ final class ThumbnailItemView: NSView {
         setup()
     }
 
-    override var isFlipped: Bool { false }
+    override var isFlipped: Bool { true }
 
     private func setup() {
         wantsLayer = true
-        layer?.cornerRadius = 7
+        layer?.cornerRadius = 11
         layer?.masksToBounds = true
-        layer?.borderWidth = 2
-        layer?.borderColor = NSColor.clear.cgColor
-        layer?.backgroundColor = NSColor(calibratedWhite: 0.13, alpha: 1).cgColor
+        layer?.borderWidth = 0.75
+        layer?.borderColor = StudioTheme.thumbBorderCG
+        layer?.backgroundColor = StudioTheme.thumbCardBgCG
+
+        imageFrameView.wantsLayer = true
+        imageFrameView.layer?.backgroundColor = StudioTheme.thumbFrameBgCG
+        imageFrameView.layer?.cornerRadius = 7
+        imageFrameView.layer?.masksToBounds = true
+        addSubview(imageFrameView)
 
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.wantsLayer = true
-        imageView.layer?.cornerRadius = 5
-        imageView.layer?.masksToBounds = true
-        addSubview(imageView)
+        imageFrameView.addSubview(imageView)
 
         overlay.wantsLayer = true
-        overlay.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.32).cgColor
+        overlay.layer?.backgroundColor = StudioTheme.markedOverlayCG
         overlay.isHidden = true
-        addSubview(overlay)
+        imageFrameView.addSubview(overlay)
 
-        nameLabel.font = NSFont.systemFont(ofSize: 11)
-        nameLabel.textColor = NSColor.secondaryLabelColor
-        nameLabel.alignment = .center
-        nameLabel.lineBreakMode = .byTruncatingMiddle
-        addSubview(nameLabel)
-
-        checkBadge.image = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: "已筛选")
-        checkBadge.contentTintColor = NSColor.systemGreen
-        checkBadge.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 20, weight: .bold)
         checkBadge.isHidden = true
-        checkBadge.wantsLayer = true
-        checkBadge.layer?.shadowColor = NSColor.black.cgColor
-        checkBadge.layer?.shadowOpacity = 0.5
-        checkBadge.layer?.shadowRadius = 2
-        checkBadge.layer?.shadowOffset = CGSize(width: 0, height: -1)
-        addSubview(checkBadge)
+        imageFrameView.addSubview(checkBadge)
 
-        lockBadge.font = NSFont.systemFont(ofSize: 11)
-        lockBadge.alignment = .center
-        lockBadge.isHidden = true
-        lockBadge.drawsBackground = true
-        lockBadge.backgroundColor = NSColor.black.withAlphaComponent(0.55)
-        lockBadge.isBordered = false
-        lockBadge.wantsLayer = true
-        lockBadge.layer?.cornerRadius = 4
-        lockBadge.layer?.shadowColor = NSColor.black.cgColor
-        lockBadge.layer?.shadowOpacity = 0.6
-        lockBadge.layer?.shadowRadius = 2
-        addSubview(lockBadge)
+        auxCapsule.wantsLayer = true
+        auxCapsule.layer?.backgroundColor = StudioTheme.badgePillBgCG
+        auxCapsule.layer?.borderColor = StudioTheme.badgePillBdrCG
+        auxCapsule.layer?.borderWidth = 0.75
+        auxCapsule.layer?.cornerRadius = 9
+        auxCapsule.isHidden = true
+        imageFrameView.addSubview(auxCapsule)
 
-        starBadge.font = NSFont.boldSystemFont(ofSize: 10)
-        starBadge.textColor = NSColor.systemYellow
-        starBadge.alignment = .center
-        starBadge.drawsBackground = true
-        starBadge.backgroundColor = NSColor.black.withAlphaComponent(0.55)
-        starBadge.isBordered = false
-        starBadge.wantsLayer = true
-        starBadge.layer?.cornerRadius = 4
-        starBadge.isHidden = true
-        addSubview(starBadge)
+        auxLabel.font = StudioTheme.monoDigit(10.5, weight: .bold)
+        auxLabel.textColor = StudioTheme.amberGold
+        auxLabel.alignment = .center
+        auxLabel.isBordered = false
+        auxLabel.drawsBackground = false
+        auxCapsule.addSubview(auxLabel)
 
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
         spinner.isHidden = true
-        addSubview(spinner)
+        imageFrameView.addSubview(spinner)
 
         unsupportedLabel.font = NSFont.systemFont(ofSize: 11)
-        unsupportedLabel.textColor = NSColor.tertiaryLabelColor
+        unsupportedLabel.textColor = StudioTheme.textLabel
         unsupportedLabel.alignment = .center
         unsupportedLabel.isHidden = true
-        addSubview(unsupportedLabel)
+        imageFrameView.addSubview(unsupportedLabel)
+
+        nameLabel.font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        nameLabel.textColor = StudioTheme.textSecondary
+        nameLabel.alignment = .center
+        nameLabel.lineBreakMode = .byTruncatingMiddle
+        addSubview(nameLabel)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingArea { removeTrackingArea(trackingArea) }
+        let area = NSTrackingArea(rect: bounds,
+                                  options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        isHovered = true
+        updateCardAppearance()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        isHovered = false
+        updateCardAppearance()
     }
 
     override func layout() {
         super.layout()
-        let padding: CGFloat = 4
-        let nameHeight: CGFloat = 16
-        let imageRect = CGRect(x: padding, y: nameHeight + 4,
-                               width: bounds.width - padding * 2,
-                               height: bounds.height - nameHeight - 8)
-        imageView.frame = imageRect
-        overlay.frame = imageRect
+        let pad: CGFloat = 5
+        let nameBarH: CGFloat = 20
+        let frameW = max(20, bounds.width - pad * 2)
+        let frameH = max(20, bounds.height - pad - nameBarH - 3)
+        let frameRect = CGRect(x: pad, y: pad, width: frameW, height: frameH)
+
+        imageFrameView.frame = frameRect
+        imageView.frame = imageFrameView.bounds
+        overlay.frame = imageFrameView.bounds
+
         let badgeSize: CGFloat = 22
-        checkBadge.frame = CGRect(x: imageRect.maxX - badgeSize - 4,
-                                  y: imageRect.maxY - badgeSize - 4,
-                                  width: badgeSize, height: badgeSize)
-        lockBadge.frame = CGRect(x: imageRect.minX + 4, y: imageRect.maxY - 20, width: 20, height: 16)
-        starBadge.frame = CGRect(x: imageRect.minX + 4, y: imageRect.maxY - 39, width: 32, height: 16)
-        spinner.frame = CGRect(x: imageRect.midX - 12, y: imageRect.midY - 12, width: 24, height: 24)
-        unsupportedLabel.frame = CGRect(x: imageRect.minX, y: imageRect.midY - 8,
-                                        width: imageRect.width, height: 18)
-        nameLabel.frame = CGRect(x: 6, y: 4, width: bounds.width - 12, height: nameHeight)
-        updateBorder()
+        checkBadge.frame = CGRect(x: frameW - badgeSize - 5, y: 5, width: badgeSize, height: badgeSize)
+
+        layoutAuxCapsule()
+
+        spinner.frame = CGRect(x: (frameW - 20) / 2, y: (frameH - 20) / 2, width: 20, height: 20)
+        unsupportedLabel.frame = CGRect(x: 4, y: (frameH - 16) / 2, width: frameW - 8, height: 16)
+        nameLabel.frame = CGRect(x: 6, y: frameRect.maxY + 3, width: bounds.width - 12, height: 16)
     }
 
-    private func updateBorder() {
-        layer?.borderColor = isSelectedItem
-            ? NSColor.controlAccentColor.cgColor
-            : NSColor.clear.cgColor
+    private func layoutAuxCapsule() {
+        guard !auxCapsule.isHidden else { return }
+        auxLabel.sizeToFit()
+        let pillW = ceil(auxLabel.frame.width) + 12
+        let pillH: CGFloat = 18
+        auxCapsule.frame = CGRect(x: 5, y: 5, width: pillW, height: pillH)
+        auxLabel.frame = CGRect(x: 6, y: 2, width: pillW - 12, height: 14)
+    }
+
+    private func updateCardAppearance() {
+        guard let layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if isSelectedItem {
+            layer.backgroundColor = StudioTheme.selectedFillCG
+            layer.borderColor = StudioTheme.accentBlueCG
+            layer.borderWidth = 2
+        } else if isHovered {
+            layer.backgroundColor = StudioTheme.thumbHoverBgCG
+            layer.borderColor = StudioTheme.thumbHoverBdrCG
+            layer.borderWidth = 0.75
+        } else {
+            layer.backgroundColor = StudioTheme.thumbCardBgCG
+            layer.borderColor = StudioTheme.thumbBorderCG
+            layer.borderWidth = 0.75
+        }
+        CATransaction.commit()
+        updateNameColor()
+    }
+
+    private func updateNameColor() {
+        if displayedMarkState == .marked {
+            nameLabel.textColor = StudioTheme.markedGreen
+        } else if isSelectedItem {
+            nameLabel.textColor = StudioTheme.textPrimary
+        } else {
+            nameLabel.textColor = StudioTheme.textSecondary
+        }
     }
 
     func configure(item: PhotoItem, image: CGImage?, selected: Bool) {
         self.item = item
         self.itemPath = item.currentURL.path
         nameLabel.stringValue = item.name
+        isHovered = false
         isSelectedItem = selected
         displayedMarkState = item.markState
         setImage(image, force: true)
         updateMarkState()
         updateAuxBadges()
-        updateBorder()
+        updateCardAppearance()
         needsLayout = true
     }
 
@@ -617,24 +700,23 @@ final class ThumbnailItemView: NSView {
         switch item.markState {
         case .marked:
             checkBadge.isHidden = false
+            overlay.layer?.backgroundColor = StudioTheme.markedOverlayCG
             overlay.isHidden = false
             spinner.stopAnimation(nil)
             spinner.isHidden = true
-            nameLabel.textColor = NSColor.systemGreen
         case .queued, .processing:
             checkBadge.isHidden = true
+            overlay.layer?.backgroundColor = StudioTheme.queueOverlayCG
             overlay.isHidden = false
-            overlay.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.18).cgColor
             spinner.isHidden = false
             spinner.startAnimation(nil)
-            nameLabel.textColor = NSColor.secondaryLabelColor
         case .none, .error:
             checkBadge.isHidden = true
             overlay.isHidden = true
             spinner.stopAnimation(nil)
             spinner.isHidden = true
-            nameLabel.textColor = NSColor.secondaryLabelColor
         }
+        updateNameColor()
         applyDisplayImage()
     }
 
@@ -642,22 +724,31 @@ final class ThumbnailItemView: NSView {
         setImage(baseImage)
         updateMarkState()
         updateAuxBadges()
-        updateBorder()
+        updateCardAppearance()
     }
 
     func updateAuxBadges() {
         guard let item else { return }
-        lockBadge.isHidden = !item.isLocked
-        if item.stars > 0 {
-            starBadge.stringValue = "★\(item.stars)"
-            starBadge.isHidden = false
-        } else {
-            starBadge.isHidden = true
+        let locked = item.isLocked
+        let stars = item.stars
+        if !locked && stars <= 0 {
+            auxCapsule.isHidden = true
+            return
         }
+        let text: String
+        if locked && stars > 0 {
+            text = "🔒 ★\(stars)"
+        } else if locked {
+            text = "🔒"
+        } else {
+            text = "★\(stars)"
+        }
+        auxLabel.stringValue = text
+        auxCapsule.isHidden = false
+        layoutAuxCapsule()
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        // point 是父视图坐标系；命中任意子视图时统一交给本视图处理点击
         return super.hitTest(point) != nil ? self : nil
     }
 
@@ -665,10 +756,8 @@ final class ThumbnailItemView: NSView {
         if event.clickCount == 1 {
             onClick?()
         } else if event.clickCount % 2 == 0 {
-            // 连续双击：2、4、6… 每次都切换标记，避免第二组双击被系统双击间隔吞掉
             onDoubleClick?()
         }
-        // 3、5… 是双击后的第三下/第五下，忽略
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -684,8 +773,7 @@ final class ThumbnailItemView: NSView {
     }
 }
 
-
-/// 帧针：2px 竖线 + 顶部三角，固定覆盖在缩略图条上
+/// 帧针：#FFD04B 2pt 竖线 + 顶部五边形指针头，零阴影滤镜
 final class NeedleView: NSView {
     var needleX: CGFloat = 0 { didSet { needsDisplay = true } }
 
@@ -693,21 +781,18 @@ final class NeedleView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        let color = NSColor(srgbRed: 1.0, green: 0.7608, blue: 0.2941, alpha: 1.0)
-        color.setStroke()
-        color.setFill()
-        let x = max(1, min(bounds.width - 1, needleX))
-        let line = NSBezierPath()
-        line.lineWidth = 2
-        line.move(to: NSPoint(x: x, y: 8))
-        line.line(to: NSPoint(x: x, y: bounds.height))
-        line.stroke()
+        StudioTheme.amberGold.setFill()
+        let x = max(6, min(bounds.width - 6, needleX))
 
-        let triangle = NSBezierPath()
-        triangle.move(to: NSPoint(x: x - 7, y: 0))
-        triangle.line(to: NSPoint(x: x + 7, y: 0))
-        triangle.line(to: NSPoint(x: x, y: 9))
-        triangle.close()
-        triangle.fill()
+        let head = NSBezierPath()
+        head.move(to: NSPoint(x: x - 6, y: 0))
+        head.line(to: NSPoint(x: x + 6, y: 0))
+        head.line(to: NSPoint(x: x + 6, y: 5))
+        head.line(to: NSPoint(x: x, y: 11))
+        head.line(to: NSPoint(x: x - 6, y: 5))
+        head.close()
+        head.fill()
+
+        NSRect(x: x - 1, y: 10, width: 2, height: max(0, bounds.height - 10)).fill()
     }
 }
