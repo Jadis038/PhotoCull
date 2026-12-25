@@ -6,9 +6,10 @@
 
 - 作者：**Галин**
 - 图标：**Ho Wing Own（YSLGOG）**
-- 开发：**Галин 与 DeepSeek / GLM 系列 AI 协作完成**
+- 测试支持：**López208**
+- 开发：**Галин 与 DeepSeek / GLM / Gemini 系列 AI 协作完成**
 - 主代码许可：**MIT**（见 [LICENSE](LICENSE)）
-- 移植自 [Windows 版 PhotoCull](https://github.com/Jadis038/PhotoCull) 的完整需求（1.0.5 已上传 GitHub）
+- macOS 原生版本：**v1.1.0**（原生 Liquid Glass 液态玻璃界面，macOS 26+ 启用 `NSGlassEffectView` / `NSGlassEffectContainerView`，macOS 12–15 自动兼容回退）
 
 ---
 
@@ -17,7 +18,7 @@
 | 项目 | 说明 |
 |---|---|
 | 芯片 | Apple Silicon（arm64，M1/M2/M3/M4 及以后） |
-| 系统 | macOS 12 Monterey 及以上；已在 **macOS 27.2.1** 实测，覆盖 macOS 26/27 与后续版本 |
+| 系统 | macOS 12 Monterey 及以上；已在 **macOS 27.3** 实测，macOS 26/27 原生启用 Liquid Glass |
 | 构建 | 仅需 Xcode Command Line Tools，无需完整 Xcode；SwiftPM |
 | 运行时 | 无第三方运行时依赖（不需要 .NET / Electron / Homebrew / LibRaw） |
 

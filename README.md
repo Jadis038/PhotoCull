@@ -4,7 +4,7 @@
 > 打开文件夹，看一眼，按空格；满意的照片自动复制进「筛选」文件夹。原文件永远不动。或许它不如Adobe Br功能全面，但是它也许更轻、更快、更容易入门与上手。
 
 [![Windows](https://img.shields.io/badge/Windows-v1.1.2-0078D4?logo=windows)](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.2)
-[![macOS](https://img.shields.io/badge/macOS-1.0.5-000000?logo=apple)](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
+[![macOS](https://img.shields.io/badge/macOS-1.1.0-000000?logo=apple)](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.1.0)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Apple%20Silicon-lightgrey)](#下载)
 
@@ -19,10 +19,10 @@
 | 平台 | 最新版本 | 安装包 | 系统要求 |
 |---|---|---|---|
 | **Windows** | **v1.1.2** | [PhotoCull-Setup-1.1.2.msi](https://github.com/Jadis038/PhotoCull/releases/download/v1.1.2/PhotoCull-Setup-1.1.2.msi) | Windows 10 21H2+ / Windows 11，x64 |
-| **macOS** | **1.0.5** | [PhotoCull-1.0.5-macOS-arm64.dmg](https://github.com/Jadis038/PhotoCull/releases/download/macos-v1.0.5/PhotoCull-1.0.5-macOS-arm64.dmg) | macOS 12+，Apple Silicon（M1/M2/M3/M4…） |
+| **macOS** | **1.1.0** | [PhotoCull-1.1.0-macOS-arm64.dmg](https://github.com/Jadis038/PhotoCull/releases/download/macos-v1.1.0/PhotoCull-1.1.0-macOS-arm64.dmg) | macOS 12+，Apple Silicon（M1/M2/M3/M4…） |
 
-- Windows 安装包约 57 MB，macOS 安装包约 1.9 MB。
-- 发布页：[Windows v1.1.2](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.2) ｜ [macOS 1.0.5](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
+- Windows 安装包约 57 MB，macOS 安装包约 2.0 MB。
+- 发布页：[Windows v1.1.2](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.2) ｜ [macOS 1.1.0](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.1.0)
 - 源码：[Windows/通用 `src/`](src/) ｜ [macOS `macos/`](macos/)
 
 ---
@@ -49,7 +49,7 @@
 - **自然排序**：`IMG_2 < IMG_10`；可按文件名 / 拍摄时间 / 修改时间 / 文件大小排序
 - **大图查看**：适应窗口、100%、滚轮/捏合缩放、拖拽平移、双击切换
 - **横向缩略图条**：虚拟化只渲染可见项；已标记项绿勾 + 降饱和
-- **帧针模式**：工具栏默认开启；滚动缩略图条，中线对准的图片成为当前图（macOS 1.0.5 的指针固定在中线，见下文）
+- **帧针模式**：工具栏默认开启；滚动缩略图条，中线对准的图片成为当前图（macOS 1.1.0 的指针固定在中线，见下文）
 - **标记**：空格 / X / 双击缩略图；默认复制，可切移动
 - **保护锁定（S）**：锁定的照片不会被取消筛选，也不会被撤销取消
 - **星级（0–5）**：数字键标星，状态持久化
@@ -60,6 +60,8 @@
 - **署名**：制作：Галин / 软件图标：Ho Wing Own / 测试支持：López208
 
 ### macOS 支持
+
+- **原生液态玻璃界面（Liquid Glass，v1.1.0）**：macOS 26+ 原生启用 `NSGlassEffectView` / `NSGlassEffectContainerView` 悬浮玻璃工具栏、悬浮信息栏、悬浮缩略图坞与全铺画布折射（macOS 12–15 自动兼容回退）；缩略图单元格零实时模糊，千张级 RAW 帧针滑动 120fps 流畅
 
 - **帧针模式**：固定在中线；两侧动态留白让首尾也能居中；普通鼠标滚轮每格切相邻一张；触控板可连续滚动
 - **可调面板**：右侧详细信息栏拖拽调宽 / 收起；下方缩略图条拖拽调高 / 收起；缩略图随高度自适应；状态持久化
@@ -111,7 +113,7 @@
 ### 3. 帧针模式
 
 - 工具栏「帧针模式」默认开启；向下滚动缩略图条时，中线对准的图就是当前图，大图、信息栏、计数同步。
-- **macOS 1.0.5**：帧针固定在中线；鼠标滚轮一格切相邻一张；首尾靠两侧动态留白居中。
+- **macOS 1.1.0**：帧针固定在中线；鼠标滚轮一格切相邻一张；首尾靠两侧动态留白居中。
 - **Windows**：滚动缩略图条由帧针判定当前图；键盘选图与边界贴图行为自动同步。
 - 关闭帧针后，缩略图条恢复普通滚动/单击选择。
 
@@ -187,7 +189,7 @@
 
 ### macOS
 
-1. 下载 `PhotoCull-1.0.5-macOS-arm64.dmg`，把「影·筛」拖进「应用程序」。
+1. 下载 `PhotoCull-1.1.0-macOS-arm64.dmg`，把「影·筛」拖进「应用程序」。
 2. 第一次打开若提示“无法验证开发者”，在终端执行：
    ```bash
    xattr -cr "/Applications/影·筛.app"
@@ -200,8 +202,13 @@
 
 ## 自动更新
 
+<<<<<<< HEAD
 - **Windows v1.1.2**：启动时检查 GitHub Releases，有新版本弹窗；用户同意后下载 MSI 并安装（默认走镜像；镜像失败或检测到 VPN 时走 GitHub 直连）。
 - **macOS 1.0.5**：默认走 `gh-proxy.com` 镜像；镜像失败回退 GitHub；检测到 VPN 默认路由时 GitHub 优先。更新由用户确认后下载 DMG → 替换 `.app` → 重启。
+=======
+- **Windows v1.1.1**：启动时检查 GitHub Releases，有新版本弹窗；用户同意后下载 MSI 并安装（默认走镜像；镜像失败或检测到 VPN 时走 GitHub 直连）。
+- **macOS 1.1.0**：默认走 `gh-proxy.com` 镜像；镜像失败回退 GitHub；检测到 VPN 默认路由时 GitHub 优先。更新由用户确认后下载 DMG → 替换 `.app` → 重启。
+>>>>>>> origin/main
 - 两端都可在设置里关闭“启动时检查更新”。
 - 手动检查：
   ```bash
@@ -241,7 +248,7 @@
 请确认双击的是下方缩略图。大图双击是 100% / 适应窗口切换。
 
 **2. 为什么显示的色彩空间是「—」？**  
-Nikon NEF 等 RAW 通常不写 EXIF/TIFF 40961，也没有 DNG AsShotProfileName。macOS 1.0.5 按“不猜”的原则显示「—」；JPEG/HEIC/AVIF 会显示实际 ICC。
+Nikon NEF 等 RAW 通常不写 EXIF/TIFF 40961，也没有 DNG AsShotProfileName。macOS 1.1.0 按“不猜”的原则显示「—」；JPEG/HEIC/AVIF 会显示实际 ICC。
 
 **3. 按了红色按钮，应用直接退出了？**  
 这是特意设计的：macOS 点红色关闭按钮就是退出应用，不需要再按 ⌘Q。

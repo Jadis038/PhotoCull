@@ -1,24 +1,30 @@
-// 影·筛 / PhotoCull — 更新提示窗口
+// 影·筛 / PhotoCull — 更新提示窗口（macOS 原生 Liquid Glass 风格）
 import AppKit
 
 final class UpdateWindowController: NSWindowController, NSWindowDelegate {
     private let titleLabel = NSTextField(labelWithString: "")
+    private let versionPill = NSView()
+    private let versionPillLabel = NSTextField(labelWithString: "")
     private let subtitleLabel = NSTextField(labelWithString: "")
+    private let notesCard = StudioCardView(radius: 14)
     private let notesTextView = NSTextView()
-    private let progressIndicator = NSProgressIndicator()
+    private let progressBar = StudioThinProgressBar()
     private let statusLabel = NSTextField(labelWithString: "")
-    private let installButton = NSButton(title: "下载并安装", target: nil, action: nil)
-    private let laterButton = NSButton(title: "以后再说", target: nil, action: nil)
+    private let installButton = StudioButton(title: "下载并安装", symbol: "arrow.down.circle", style: .primaryBlue)
+    private let laterButton = StudioButton(title: "以后再说", style: .secondary)
 
     private var release: UpdateRelease?
     private var isInstalling = false
 
     init() {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 500),
-                              styleMask: [.titled, .closable],
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 510),
+                              styleMask: [.titled, .closable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.title = "发现新版本"
         window.isReleasedWhenClosed = false
+        StudioTheme.styleWindow(window)
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.center()
         super.init(window: window)
         window.delegate = self
@@ -32,43 +38,95 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
     private func buildUI() {
         guard let content = window?.contentView else { return }
 
-        titleLabel.font = NSFont.systemFont(ofSize: 20, weight: .semibold)
-        subtitleLabel.font = NSFont.systemFont(ofSize: 12)
-        subtitleLabel.textColor = NSColor.secondaryLabelColor
+        let backdrop = NSVisualEffectView()
+        backdrop.material = .hudWindow
+        backdrop.blendingMode = .behindWindow
+        backdrop.state = .active
+        backdrop.wantsLayer = true
+        backdrop.layer?.backgroundColor = StudioTheme.color(0x111116, alpha: 0.62).cgColor
+        backdrop.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(backdrop)
+        NSLayoutConstraint.activate([
+            backdrop.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            backdrop.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            backdrop.topAnchor.constraint(equalTo: content.topAnchor),
+            backdrop.bottomAnchor.constraint(equalTo: content.bottomAnchor)
+        ])
 
+        titleLabel.font = NSFont.systemFont(ofSize: 19, weight: .semibold)
+        titleLabel.textColor = StudioTheme.textPrimary
+
+        versionPill.translatesAutoresizingMaskIntoConstraints = false
+        versionPill.wantsLayer = true
+        versionPill.layer?.backgroundColor = StudioTheme.markedGreenBg.cgColor
+        versionPill.layer?.borderColor = StudioTheme.markedGreenBdr.cgColor
+        versionPill.layer?.borderWidth = 0.75
+        versionPill.layer?.cornerRadius = 11
+
+        versionPillLabel.font = StudioTheme.monoDigit(11.5, weight: .semibold)
+        versionPillLabel.textColor = StudioTheme.markedGreen
+        versionPillLabel.translatesAutoresizingMaskIntoConstraints = false
+        versionPill.addSubview(versionPillLabel)
+        NSLayoutConstraint.activate([
+            versionPill.heightAnchor.constraint(equalToConstant: 22),
+            versionPillLabel.leadingAnchor.constraint(equalTo: versionPill.leadingAnchor, constant: 10),
+            versionPillLabel.trailingAnchor.constraint(equalTo: versionPill.trailingAnchor, constant: -10),
+            versionPillLabel.centerYAnchor.constraint(equalTo: versionPill.centerYAnchor)
+        ])
+
+        let headerRow = NSStackView(views: [titleLabel, versionPill])
+        headerRow.orientation = .horizontal
+        headerRow.alignment = .centerY
+        headerRow.spacing = 10
+
+        subtitleLabel.font = StudioTheme.monoDigit(12, weight: .regular)
+        subtitleLabel.textColor = StudioTheme.textSecondary
+
+        notesCard.translatesAutoresizingMaskIntoConstraints = false
         let notesScroll = NSScrollView()
         notesScroll.translatesAutoresizingMaskIntoConstraints = false
         notesScroll.hasVerticalScroller = true
         notesScroll.autohidesScrollers = true
         notesScroll.drawsBackground = false
         notesScroll.borderType = .noBorder
+        notesScroll.scrollerStyle = .overlay
+
         notesTextView.isEditable = false
         notesTextView.isSelectable = true
         notesTextView.drawsBackground = false
-        notesTextView.font = NSFont.systemFont(ofSize: 12)
-        notesTextView.textContainerInset = NSSize(width: 8, height: 6)
+        notesTextView.font = NSFont.systemFont(ofSize: 12.5)
+        notesTextView.textColor = StudioTheme.textPrimary
+        notesTextView.textContainerInset = NSSize(width: 14, height: 12)
         notesTextView.isVerticallyResizable = true
         notesTextView.isHorizontallyResizable = false
         notesTextView.autoresizingMask = [.width]
-        notesTextView.frame = NSRect(x: 0, y: 0, width: 520, height: 220)
+        notesTextView.frame = NSRect(x: 0, y: 0, width: 510, height: 220)
         notesTextView.textContainer?.widthTracksTextView = true
         notesScroll.documentView = notesTextView
+        notesCard.addSubview(notesScroll)
+        NSLayoutConstraint.activate([
+            notesScroll.leadingAnchor.constraint(equalTo: notesCard.leadingAnchor, constant: 2),
+            notesScroll.trailingAnchor.constraint(equalTo: notesCard.trailingAnchor, constant: -2),
+            notesScroll.topAnchor.constraint(equalTo: notesCard.topAnchor, constant: 2),
+            notesScroll.bottomAnchor.constraint(equalTo: notesCard.bottomAnchor, constant: -2)
+        ])
 
-        progressIndicator.style = .bar
-        progressIndicator.isIndeterminate = false
-        progressIndicator.minValue = 0
-        progressIndicator.maxValue = 1
-        progressIndicator.isHidden = true
+        progressBar.translatesAutoresizingMaskIntoConstraints = false
+        progressBar.fillColor = StudioTheme.markedGreen
+        progressBar.isHidden = true
 
-        statusLabel.font = NSFont.systemFont(ofSize: 11)
-        statusLabel.textColor = NSColor.secondaryLabelColor
+        statusLabel.font = StudioTheme.monoDigit(11.5, weight: .regular)
+        statusLabel.textColor = StudioTheme.textSecondary
 
-        installButton.bezelStyle = .rounded
-        installButton.keyEquivalent = "\r"
+        installButton.contentInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        installButton.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+        installButton.cornerRadius = 15
         installButton.target = self
         installButton.action = #selector(installPressed)
 
-        laterButton.bezelStyle = .rounded
+        laterButton.contentInsets = NSEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+        laterButton.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
+        laterButton.cornerRadius = 15
         laterButton.target = self
         laterButton.action = #selector(laterPressed)
 
@@ -78,38 +136,43 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
         buttonRow.orientation = .horizontal
         buttonRow.spacing = 10
 
-        let stack = NSStackView(views: [titleLabel, subtitleLabel, notesScroll, progressIndicator, statusLabel, buttonRow])
+        let stack = NSStackView(views: [headerRow, subtitleLabel, notesCard, progressBar, statusLabel, buttonRow])
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
-        content.addSubview(stack)
+        backdrop.addSubview(stack)
 
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
-            notesScroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            notesScroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 220),
-            progressIndicator.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            stack.leadingAnchor.constraint(equalTo: backdrop.leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: backdrop.trailingAnchor, constant: -24),
+            stack.topAnchor.constraint(equalTo: backdrop.topAnchor, constant: 46),
+            stack.bottomAnchor.constraint(equalTo: backdrop.bottomAnchor, constant: -20),
+            notesCard.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            notesCard.heightAnchor.constraint(greaterThanOrEqualToConstant: 230),
+            progressBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            progressBar.heightAnchor.constraint(equalToConstant: 6),
             statusLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            buttonRow.widthAnchor.constraint(equalTo: stack.widthAnchor)
+            buttonRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            installButton.heightAnchor.constraint(equalToConstant: 32),
+            laterButton.heightAnchor.constraint(equalToConstant: 32)
         ])
     }
 
     func present(release: UpdateRelease) {
         self.release = release
         isInstalling = false
-        titleLabel.stringValue = "影·筛 \(release.version) 可用"
-        subtitleLabel.stringValue = "当前版本 \(AppInfo.version) · 发布于 GitHub Releases"
+        titleLabel.stringValue = "发现影·筛新版本"
+        versionPillLabel.stringValue = "v\(release.version)"
+        subtitleLabel.stringValue = "当前版本 v\(AppInfo.version) · 发布于 GitHub Releases"
         notesTextView.string = release.notes
-        progressIndicator.isHidden = true
-        progressIndicator.doubleValue = 0
+        notesTextView.textColor = StudioTheme.textPrimary
+        progressBar.isHidden = true
+        progressBar.progress = 0
         statusLabel.stringValue = ""
         installButton.isEnabled = true
         laterButton.isEnabled = true
-        installButton.title = "下载并安装"
+        installButton.titleText = "下载并安装"
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -120,17 +183,18 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
         isInstalling = true
         installButton.isEnabled = false
         laterButton.isEnabled = false
-        progressIndicator.isHidden = false
-        progressIndicator.doubleValue = 0
+        progressBar.isHidden = false
+        progressBar.progress = 0
         statusLabel.stringValue = "正在下载 \(release.assetName)…"
 
         UpdateChecker.shared.download(release, progress: { [weak self] value in
-            self?.progressIndicator.doubleValue = value
+            self?.progressBar.progress = value
             self?.statusLabel.stringValue = "正在下载 \(Int(value * 100))%…"
         }, completion: { [weak self] result in
             guard let self else { return }
             switch result {
             case .success(let dmgURL):
+                self.progressBar.progress = 1.0
                 self.statusLabel.stringValue = "正在安装，应用即将重启…"
                 UpdateChecker.shared.installDownloadedUpdate(dmgURL: dmgURL) { installResult in
                     switch installResult {
@@ -153,7 +217,7 @@ final class UpdateWindowController: NSWindowController, NSWindowDelegate {
         isInstalling = false
         installButton.isEnabled = true
         laterButton.isEnabled = true
-        progressIndicator.isHidden = true
+        progressBar.isHidden = true
         statusLabel.stringValue = ""
         let alert = NSAlert()
         alert.messageText = "更新失败"
