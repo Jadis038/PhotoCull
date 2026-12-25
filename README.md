@@ -3,7 +3,7 @@
 > **Windows + macOS 双平台，为“一次拍几千张、只想赶紧挑出能用的”而生。**
 > 打开文件夹，看一眼，按空格；满意的照片自动复制进「筛选」文件夹。原文件永远不动。或许它不如Adobe Br功能全面，但是它也许更轻、更快、更容易入门与上手。
 
-[![Windows](https://img.shields.io/badge/Windows-v1.1.1-0078D4?logo=windows)](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.1)
+[![Windows](https://img.shields.io/badge/Windows-v1.1.2-0078D4?logo=windows)](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.2)
 [![macOS](https://img.shields.io/badge/macOS-1.0.5-000000?logo=apple)](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Apple%20Silicon-lightgrey)](#下载)
@@ -18,11 +18,11 @@
 
 | 平台 | 最新版本 | 安装包 | 系统要求 |
 |---|---|---|---|
-| **Windows** | **v1.1.1** | [PhotoCull-Setup-1.1.1.msi](https://github.com/Jadis038/PhotoCull/releases/download/v1.1.1/PhotoCull-Setup-1.1.1.msi) | Windows 10 21H2+ / Windows 11，x64 |
+| **Windows** | **v1.1.2** | [PhotoCull-Setup-1.1.2.msi](https://github.com/Jadis038/PhotoCull/releases/download/v1.1.2/PhotoCull-Setup-1.1.2.msi) | Windows 10 21H2+ / Windows 11，x64 |
 | **macOS** | **1.0.5** | [PhotoCull-1.0.5-macOS-arm64.dmg](https://github.com/Jadis038/PhotoCull/releases/download/macos-v1.0.5/PhotoCull-1.0.5-macOS-arm64.dmg) | macOS 12+，Apple Silicon（M1/M2/M3/M4…） |
 
 - Windows 安装包约 57 MB，macOS 安装包约 1.9 MB。
-- 发布页：[Windows v1.1.1](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.1) ｜ [macOS 1.0.5](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
+- 发布页：[Windows v1.1.2](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.2) ｜ [macOS 1.0.5](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.0.5)
 - 源码：[Windows/通用 `src/`](src/) ｜ [macOS `macos/`](macos/)
 
 ---
@@ -177,10 +177,10 @@
 
 ### Windows
 
-1. 下载 `PhotoCull-Setup-1.1.1.msi`，双击安装。
+1. 下载 `PhotoCull-Setup-1.1.2.msi`，双击安装。
 2. 每用户安装到 `%LOCALAPPDATA%\Programs\影·筛`，**免管理员权限**；静默安装：
    ```powershell
-   msiexec /i PhotoCull-Setup-1.1.1.msi /qn
+   msiexec /i PhotoCull-Setup-1.1.2.msi /qn
    ```
 3. 若 SmartScreen 提示“未知发布者”，点「更多信息 → 仍要运行」。
 4. 卸载不会删除照片、`筛选` 文件夹、索引或缓存。
@@ -200,7 +200,7 @@
 
 ## 自动更新
 
-- **Windows v1.1.1**：启动时检查 GitHub Releases，有新版本弹窗；用户同意后下载 MSI 并安装（默认走镜像；镜像失败或检测到 VPN 时走 GitHub 直连）。
+- **Windows v1.1.2**：启动时检查 GitHub Releases，有新版本弹窗；用户同意后下载 MSI 并安装（默认走镜像；镜像失败或检测到 VPN 时走 GitHub 直连）。
 - **macOS 1.0.5**：默认走 `gh-proxy.com` 镜像；镜像失败回退 GitHub；检测到 VPN 默认路由时 GitHub 优先。更新由用户确认后下载 DMG → 替换 `.app` → 重启。
 - 两端都可在设置里关闭“启动时检查更新”。
 - 手动检查：

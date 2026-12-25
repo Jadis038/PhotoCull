@@ -268,9 +268,10 @@ public sealed class DecodeScheduler : IDisposable
             return;
         }
 
-        // Windows 资源管理器同源缩略图：系统有 RAW 编解码器（或缩略图缓存里已有）时毫秒级出图；
-        // 系统解不了则静默回退到 LibRaw 内嵌 JPEG 路径
-        if (ShellThumbnail.TryGet(job.Item.FullPath, job.CacheSize, out var shellBmp) && shellBmp != null)
+        // Windows 资源管理器同源缩略图：仅用于下方缩略图条（<=256px）毫秒级出图；
+        // 上方大图预览（PreviewSize=2048）绝不走 Shell 缩略图（系统缓存往往只有 256~768px，放大极糊），
+        // 直接走 LibRaw 内嵌 JPEG / WIC 真实解码保证清晰。
+        if (job.CacheSize <= 256 && ShellThumbnail.TryGet(job.Item.FullPath, job.CacheSize, out var shellBmp) && shellBmp != null)
         {
             Interlocked.Increment(ref _shellThumbCount);
             _cache.PutMemory(job.RowKey, shellBmp);
@@ -297,6 +298,9 @@ public sealed class DecodeScheduler : IDisposable
             job.Tcs.TrySetResult(null);
             return;
         }
+
+        if (job.Item.Metadata == null && outcome.Metadata != null)
+            job.Item.Metadata = outcome.Metadata;
 
         _cache.PutMemory(job.RowKey, outcome.Bitmap);
         try { _cache.PutDisk(key, job.CacheSize, outcome.Bitmap); } catch { }

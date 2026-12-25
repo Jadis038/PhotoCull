@@ -206,3 +206,4 @@ WiX v4.0.5，`Scope="perUser"` → LUA 包，免 UAC；安装到 `%LOCALAPPDATA%
 | `YING_SHAI_DATA` 环境变量可覆盖数据目录 | 便携/自动化测试/沙箱验证需要，普通用户不受影响 |
 | 缩略图条用灰阶替代"降饱和" | 视觉达标且零成本，避免 ShaderEffect 软件渲染 |
 | v1.1.0 暗房视觉美化不改动 `YingShai.Core` 底层 | 纯 WPF 表现层升级：`Theme.xaml` 全部画刷 `Freeze` 消除监听开销、DWM 原生深色标题栏、自定义细长暗色滚动条/下拉框/拨动开关、2×2 EXIF 曝光卡；虚拟化缩略图模板禁用阴影/模糊特效，保持 60fps 流畅度 |
+| v1.1.2 预览图永远清晰（禁用大图 `ShellThumbnail` + 2K 首帧 + 自动原图） | `ShellThumbnail` 仅限用于下方缩略图条（≤256px）；上方大图首帧升至 `2048px`（缓存 `DecoderVersion=4`，JPEG 质量 93）；停留 150ms 或任意缩放入口（`Alt+滚轮`、`↑↓`、`+/-`、`Enter`、双击）后台静默无缝升级至全分辨率原图 |

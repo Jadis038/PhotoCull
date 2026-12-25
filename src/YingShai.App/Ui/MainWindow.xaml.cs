@@ -26,6 +26,9 @@ public partial class MainWindow : Window
     private double _viewTx, _viewTy;           // 整图左上角在屏幕上的位置（虚拟画布平移）
     private Int32Rect _cropRect = Int32Rect.Empty;  // 当前视口裁剪矩形（整图显示时为空）
     private string? _fullResFor;               // FullImage 属于哪个文件（换图时必须作废）
+    private CancellationTokenSource? _fullResCts; // 当前图的自动高清升采样取消令牌
+    private Task<BitmapSource?>? _fullResTask;    // 当前正在进行中的全解任务（去重，避免重复全解同一张）
+    private string? _fullResTaskFor;
     private const double MaxDirectDisplayPixels = 4000;  // 超过这个显示尺寸就必须走视口裁剪
     private CancellationTokenSource? _imageCts;
     private bool _panning;
@@ -240,6 +243,7 @@ public partial class MainWindow : Window
     {
         var item = _vm.Current;
         _imageCts?.Cancel();
+        _fullResCts?.Cancel();
         if (item == null) { _vm.LargeImage = null; return; }
         // 换图了：100% 全解缓存必须作废，否则下一张双击放大时会显示上一张的全解图
         if (_fullResFor != item.FullPath)
@@ -249,6 +253,8 @@ public partial class MainWindow : Window
         }
         var cts = new CancellationTokenSource();
         _imageCts = cts;
+        var fullCts = new CancellationTokenSource();
+        _fullResCts = fullCts;
         _vm.ImageLoading = true;
         LoadingHint.Visibility = Visibility.Visible;
         try
@@ -269,10 +275,27 @@ public partial class MainWindow : Window
                 _vm.StatusText = $"无法解码：{item.Name}";
             }
             if (item.Metadata == null) { await FillMetadataAsync(item); _vm.RefreshInfo(); }
-            // 缩放百分比统一以原图全分辨率为基准
-            if (item.Metadata?.PixelWidth is > 0) _zoomRefW = item.Metadata.PixelWidth.Value;
-            // 缩放百分比统一以原图全分辨率为基准
-            _zoomRefW = item.Metadata?.PixelWidth ?? _vm.LargeImage?.PixelWidth ?? 0;
+            else _vm.RefreshInfo();
+            // 缩放百分比统一以原图全分辨率（考虑 EXIF 竖拍旋转后宽）为基准
+            bool swapped = item.Metadata?.Orientation is 5 or 6 or 7 or 8;
+            int? metaOrientedW = swapped ? item.Metadata?.PixelHeight : item.Metadata?.PixelWidth;
+            _zoomRefW = metaOrientedW is > 0 ? metaOrientedW.Value : (_vm.LargeImage?.PixelWidth ?? 0);
+
+            // 若首帧预览已达到原图分辨率（小图），直接视作原图就绪；否则停留 150ms 后后台自动无缝升全分辨率原图
+            if (preview != null)
+            {
+                int srcMax = Math.Max(item.Metadata?.PixelWidth ?? 0, item.Metadata?.PixelHeight ?? 0);
+                int prevMax = Math.Max(preview.PixelWidth, preview.PixelHeight);
+                if (srcMax > 0 && prevMax >= srcMax)
+                {
+                    _vm.FullImage = preview;
+                    _fullResFor = item.FullPath;
+                }
+                else
+                {
+                    _ = ScheduleAutoFullResAsync(item, fullCts.Token);
+                }
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { _vm.StatusText = "加载失败：" + ex.Message; }
@@ -285,6 +308,22 @@ public partial class MainWindow : Window
                 UpdateEmptyHint();
             }
         }
+    }
+
+    /// <summary>
+    /// 渐进式永远清晰：切图先秒出 2048px 高清预览，停留 150ms（未继续翻页）即在后台静默解码原图并无缝替换，
+    /// 保持当前适配/缩放位置零跳动；快速连按切图时立即取消，不浪费 CPU 与内存。
+    /// </summary>
+    private async Task ScheduleAutoFullResAsync(ImageItem item, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(150, ct);
+            if (ct.IsCancellationRequested || !ReferenceEquals(_vm.Current, item)) return;
+            await EnsureFullResAsync(applyActual: false, onlyWhenZoomed: false, silent: true, ct: ct);
+        }
+        catch (OperationCanceledException) { }
+        catch { }
     }
 
     private async Task FillMetadataAsync(ImageItem item)
@@ -312,42 +351,77 @@ public partial class MainWindow : Window
     /// 视觉完全一致（曾踩坑：写成乘以比例会让画面瞬间放大 8 倍且偏离中心）。
     /// onlyWhenZoomed=true 时仅在放大到一定程度后才换（避免缩得很小时白白解码）。
     /// </summary>
-    private async Task EnsureFullResAsync(bool applyActual = true, bool onlyWhenZoomed = false)
+    private async Task EnsureFullResAsync(bool applyActual = true, bool onlyWhenZoomed = false,
+        bool silent = false, CancellationToken ct = default)
     {
         var item = _vm.Current;
         if (item == null) return;
         // 只有"当前这张图"的全解缓存才有效（_fullResFor 记录它属于哪个文件）
-        if (_vm.FullImage != null && _fullResFor == item.FullPath) return;
-        if (onlyWhenZoomed && _viewScale < 1.2) return;
-        _vm.StatusText = "正在后台解码原图…";
+        if (_vm.FullImage != null && _fullResFor == item.FullPath)
+        {
+            if (applyActual)
+            {
+                _vm.LargeImage = _vm.FullImage;
+                ApplyActual();
+            }
+            return;
+        }
+        if (onlyWhenZoomed && _viewScale < 0.85) return;
+        if (!silent) _vm.StatusText = "正在后台解码原图…";
         try
         {
-            var full = await Session.GetFullResAsync(item, CancellationToken.None);
-            if (!ReferenceEquals(_vm.Current, item)) return;
+            // 同图全解任务去重：后台静默升采样已在跑时，用户按 Enter/双击/滚轮放大直接复用同一个任务
+            Task<BitmapSource?> task;
+            if (_fullResTask != null && !_fullResTask.IsCompleted && _fullResTaskFor == item.FullPath)
+            {
+                task = _fullResTask;
+            }
+            else
+            {
+                var token = ct.CanBeCanceled ? ct : (_fullResCts?.Token ?? CancellationToken.None);
+                task = Session.GetFullResAsync(item, token);
+                _fullResTask = task;
+                _fullResTaskFor = item.FullPath;
+            }
+
+            var full = await task;
+            if (ct.IsCancellationRequested || !ReferenceEquals(_vm.Current, item)) return;
             if (full != null)
             {
                 _vm.FullImage = full;
                 _fullResFor = item.FullPath;
+                _zoomRefW = full.PixelWidth;
                 var old = _vm.LargeImage;
                 if (!applyActual && old != null && old.PixelWidth > 0)
                 {
-                    // 无缝换高清：显示尺寸不变 → 缩放除以分辨率比例；平移（屏幕绝对坐标）不变
-                    double ratio = old.PixelWidth > 0 ? (double)full.PixelWidth / old.PixelWidth : 1.0;
-                    if (ratio > 0) _viewScale /= ratio;
-                    _vm.LargeImage = full;
-                    ApplyView();
-                    _vm.StatusText = $"已切换为原图细节（{full.PixelWidth}×{full.PixelHeight}）";
+                    if (_mode == ZoomMode.Fit)
+                    {
+                        // 适应窗口态静默换原图：保持适应窗口与精确画面位置，只提升清晰度
+                        _vm.LargeImage = full;
+                        ApplyFit();
+                    }
+                    else
+                    {
+                        // 缩放态无缝换高清：显示尺寸不变 → 缩放除以分辨率比例；平移（屏幕绝对坐标）不变
+                        double ratio = (double)full.PixelWidth / old.PixelWidth;
+                        if (ratio > 0) _viewScale /= ratio;
+                        _vm.LargeImage = full;
+                        _vm.ZoomText = Math.Abs(ZoomPct() - 100.0) < 0.5 ? "100%" : $"自由缩放 {ZoomPct():F0}%";
+                        ApplyView();
+                    }
+                    if (!silent) _vm.StatusText = $"已切换为原图细节（{full.PixelWidth}×{full.PixelHeight}）";
                 }
                 else
                 {
                     _vm.LargeImage = full;
                     ApplyActual();
-                    _vm.StatusText = $"100% 原图已就绪（{full.PixelWidth}×{full.PixelHeight}）";
+                    if (!silent) _vm.StatusText = $"100% 原图已就绪（{full.PixelWidth}×{full.PixelHeight}）";
                 }
             }
-            else _vm.StatusText = "原图解码失败";
+            else if (!silent) _vm.StatusText = "原图解码失败";
         }
-        catch (Exception ex) { _vm.StatusText = "原图解码失败：" + ex.Message; }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { if (!silent) _vm.StatusText = "原图解码失败：" + ex.Message; }
     }
 
     // —————————————— 缩放 / 平移 ——————————————
@@ -441,10 +515,10 @@ public partial class MainWindow : Window
         double ix = -_viewTx / s;
         double iy = -_viewTy / s;
         const int margin = 400;
-        int cx = (int)Math.Max(0, Math.Floor(ix) - margin);
-        int cy = (int)Math.Max(0, Math.Floor(iy) - margin);
-        int right = (int)Math.Min(src.PixelWidth, Math.Ceiling(ix + viewW / s) + margin);
-        int bottom = (int)Math.Min(src.PixelHeight, Math.Ceiling(iy + viewH / s) + margin);
+        int cx = (int)Math.Clamp(Math.Floor(ix) - margin, 0, Math.Max(0, src.PixelWidth - 1));
+        int cy = (int)Math.Clamp(Math.Floor(iy) - margin, 0, Math.Max(0, src.PixelHeight - 1));
+        int right = (int)Math.Clamp(Math.Ceiling(ix + viewW / s) + margin, cx + 1, src.PixelWidth);
+        int bottom = (int)Math.Clamp(Math.Ceiling(iy + viewH / s) + margin, cy + 1, src.PixelHeight);
         int cw = Math.Max(1, right - cx);
         int ch = Math.Max(1, bottom - cy);
         var rect = new Int32Rect(cx, cy, cw, ch);
@@ -488,8 +562,13 @@ public partial class MainWindow : Window
         _viewScale = newScale;
         _viewTx = mouse.X - imgX * newScale;
         _viewTy = mouse.Y - imgY * newScale;
-        _vm.ZoomText = $"自由缩放 {newScale * 100:F0}%";
+        _vm.ZoomText = Math.Abs(ZoomPct() - 100.0) < 0.5 ? "100%" : $"自由缩放 {ZoomPct():F0}%";
         ApplyView();
+
+        // 任何缩放入口（Alt+滚轮 / ↑↓ / +-）放大时立即无缝切换全分辨率原图，彻底杜绝放大发糊
+        var cur = _vm.Current;
+        if (cur != null && _fullResFor != cur.FullPath && (factor > 1.0 || _viewScale >= 0.85))
+            _ = EnsureFullResAsync(applyActual: false, onlyWhenZoomed: false, silent: true);
     }
 
     private void OnImageWheel(object sender, MouseWheelEventArgs e)
@@ -1277,13 +1356,11 @@ public partial class MainWindow : Window
         }
         return false;
     }
-    /// <summary>键盘 ↑/↓：以画面中心为固定锚点缩放约 10%；缩放到 95% 以上时后台换原图细节（不改变当前缩放）。</summary>
+    /// <summary>键盘 ↑/↓：以画面中心为固定锚点缩放约 10%；ZoomAt 内自动触发全分辨率原图无缝替换。</summary>
     private void ZoomStep(double factor)
     {
         if (_vm.LargeImage == null) return;
         ZoomAt(new Point(ImageArea.ActualWidth / 2, ImageArea.ActualHeight / 2), factor);
-        // 放大到超过预览像素后，后台换原图细节（无缝，缩放百分比按原图分辨率连续）
-        if (_viewScale >= 1.2) _ = EnsureFullResAsync(applyActual: false, onlyWhenZoomed: true);
     }
 
     /// <summary>切到 100%：后台全解原图后像素 1:1 显示，支持快速连按（第二次起直接就位）。</summary>
@@ -1526,6 +1603,7 @@ public partial class MainWindow : Window
         Session.Settings.Save();
         _progressTimer.Stop();
         _priorityTimer.Stop();
+        _fullResCts?.Cancel();
         _warmupCts?.Cancel();
         Session.Dispose();
     }
@@ -1589,9 +1667,9 @@ public partial class MainWindow : Window
         return (p.X, p.Y);
     }
 
-    /// <summary>当前缩放/平移状态（验收断言用）。</summary>
+    /// <summary>当前缩放/平移状态（验收断言用；Scale 统一以原图分辨率为基准，跨预览↔原图连续）。</summary>
     public (string Text, double Scale, double Tx, double Ty) ZoomState
-        => (_vm.ZoomText, _viewScale, _viewTx, _viewTy);
+        => (_vm.ZoomText, ZoomPct() / 100.0, _viewTx, _viewTy);
 
     /// <summary>验收：当前 100% 全解缓存属于哪个文件（null = 没有缓存）。</summary>
     public string? FullResOwnerForTest => _fullResFor;

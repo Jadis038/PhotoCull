@@ -17,8 +17,8 @@ namespace YingShai.Core.Cache;
 /// </summary>
 public sealed class ThumbnailCache : IDisposable
 {
-    /// <summary>解码器版本：改了缩略图算法就 +1，旧缓存自动失效。</summary>
-    public const int DecoderVersion = 3;
+    /// <summary>解码器版本：改了缩略图/预览分辨率策略就 +1，旧模糊缓存自动失效。</summary>
+    public const int DecoderVersion = 4;
 
     private readonly StateStore _store;
     private readonly AppSettings _settings;
@@ -156,7 +156,7 @@ public sealed class ThumbnailCache : IDisposable
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var jpeg = WicImage.EncodeJpeg(bmp, size <= 200 ? 82 : 90);
+            var jpeg = WicImage.EncodeJpeg(bmp, size <= 200 ? 82 : 93);
             var tmp = path + ".tmp";
             File.WriteAllBytes(tmp, jpeg);
             File.Move(tmp, path, overwrite: true);

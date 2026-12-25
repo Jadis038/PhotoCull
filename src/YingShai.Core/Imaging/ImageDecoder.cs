@@ -34,7 +34,7 @@ public sealed class DecodeOutcome
 public static class ImageDecoder
 {
     public const int StripSize = 160;     // 缩略图条
-    public const int PreviewSize = 1024;  // 大图预览
+    public const int PreviewSize = 2048;  // 大图首帧高清预览（2K，随后后台无缝升原图）
 
     /// <summary>解码一张的预览图（缩略图条/大图共用，只是 maxSide 不同）。</summary>
     public static DecodeOutcome DecodePreview(string path, int maxSide)
