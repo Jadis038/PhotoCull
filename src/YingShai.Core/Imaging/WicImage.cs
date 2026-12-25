@@ -88,9 +88,60 @@ public static class WicImage
         return bs;
     }
 
+    /// <summary>
+    /// 按短边上限 maxShortSide 解码（等比缩放，例如 2160p = 短边 ≤ 2160px）。
+    /// 短边本就 ≤ maxShortSide 时保持原分辨率，绝不放大或误缩。
+    /// </summary>
+    public static DecodedImage DecodeScaledByShortSide(byte[] data, int maxShortSide)
+    {
+        int peekW = 0, peekH = 0, orientation = 1;
+        ExifFields exif = new();
+        try
+        {
+            using var peek = new MemoryStream(data, false);
+            var dec = BitmapDecoder.Create(peek, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.None);
+            var frame0 = dec.Frames[0];
+            peekW = frame0.PixelWidth;
+            peekH = frame0.PixelHeight;
+            var md = frame0.Metadata as BitmapMetadata;
+            orientation = ExifReader.ReadOrientation(md);
+            exif = ExifReader.Read(md);
+        }
+        catch { }
+
+        var bi = new BitmapImage();
+        bi.BeginInit();
+        bi.StreamSource = new MemoryStream(data, false);
+        bi.CacheOption = BitmapCacheOption.OnLoad;
+        bi.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        int minSide = Math.Min(peekW, peekH);
+        if (peekW > 0 && peekH > 0 && minSide > maxShortSide)
+        {
+            if (peekW <= peekH) bi.DecodePixelWidth = maxShortSide;
+            else bi.DecodePixelHeight = maxShortSide;
+        }
+        bi.EndInit();
+        bi.Freeze();
+
+        var pixels = CopyPixels(bi);
+        var oriented = ApplyOrientation(pixels, orientation);
+        return new DecodedImage
+        {
+            Bitmap = oriented,
+            SourceWidth = peekW > 0 ? peekW : bi.PixelWidth,
+            SourceHeight = peekH > 0 ? peekH : bi.PixelHeight,
+            Orientation = orientation,
+            Exif = exif
+        };
+    }
+
     /// <summary>从文件解码（非 RAW：JPG/PNG/TIFF/WebP/BMP...）。</summary>
     public static DecodedImage DecodeFileScaled(string path, int maxSide)
         => DecodeScaled(File.ReadAllBytes(AppPaths.ToLongPath(path)), maxSide);
+
+    /// <summary>从文件按短边上限解码（非 RAW）。</summary>
+    public static DecodedImage DecodeFileScaledByShortSide(string path, int maxShortSide)
+        => DecodeScaledByShortSide(File.ReadAllBytes(AppPaths.ToLongPath(path)), maxShortSide);
 
     /// <summary>只读文件头拿尺寸与方向（零解码，用于信息栏与 100% 视图规划）。</summary>
     public static bool TryReadSizeAndOrientation(string path, out int w, out int h, out int orientation)
@@ -114,6 +165,18 @@ public static class WicImage
         int w = src.PixelWidth, h = src.PixelHeight;
         double scale = Math.Min(1.0, (double)maxSide / Math.Max(w, h));
         if (scale >= 1.0) return src;
+        var tb = new TransformedBitmap(src, new ScaleTransform(scale, scale));
+        tb.Freeze();
+        return tb;
+    }
+
+    /// <summary>把任意尺寸的位图等比缩到短边不超过 maxShortSide（如 2160p）。</summary>
+    public static BitmapSource ScaleToShortSide(BitmapSource src, int maxShortSide)
+    {
+        int w = src.PixelWidth, h = src.PixelHeight;
+        int minSide = Math.Min(w, h);
+        if (minSide <= maxShortSide) return src;
+        double scale = (double)maxShortSide / minSide;
         var tb = new TransformedBitmap(src, new ScaleTransform(scale, scale));
         tb.Freeze();
         return tb;

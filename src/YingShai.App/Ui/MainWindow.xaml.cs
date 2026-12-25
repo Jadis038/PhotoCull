@@ -281,7 +281,8 @@ public partial class MainWindow : Window
             int? metaOrientedW = swapped ? item.Metadata?.PixelHeight : item.Metadata?.PixelWidth;
             _zoomRefW = metaOrientedW is > 0 ? metaOrientedW.Value : (_vm.LargeImage?.PixelWidth ?? 0);
 
-            // 若首帧预览已达到原图分辨率（小图），直接视作原图就绪；否则停留 150ms 后后台自动无缝升全分辨率原图
+            // 若首帧预览已达到原图分辨率（小图），直接视作原图就绪；否则默认停留在短边 ≤ 2160p 清晰预览，
+            // 仅在用户执行放大操作（Alt+滚轮 / ↑ / +/- / Enter / 双击 / 100% 按钮）时再按需解码原像素全图。
             if (preview != null)
             {
                 int srcMax = Math.Max(item.Metadata?.PixelWidth ?? 0, item.Metadata?.PixelHeight ?? 0);
@@ -290,10 +291,6 @@ public partial class MainWindow : Window
                 {
                     _vm.FullImage = preview;
                     _fullResFor = item.FullPath;
-                }
-                else
-                {
-                    _ = ScheduleAutoFullResAsync(item, fullCts.Token);
                 }
             }
         }
@@ -308,22 +305,6 @@ public partial class MainWindow : Window
                 UpdateEmptyHint();
             }
         }
-    }
-
-    /// <summary>
-    /// 渐进式永远清晰：切图先秒出 2048px 高清预览，停留 150ms（未继续翻页）即在后台静默解码原图并无缝替换，
-    /// 保持当前适配/缩放位置零跳动；快速连按切图时立即取消，不浪费 CPU 与内存。
-    /// </summary>
-    private async Task ScheduleAutoFullResAsync(ImageItem item, CancellationToken ct)
-    {
-        try
-        {
-            await Task.Delay(150, ct);
-            if (ct.IsCancellationRequested || !ReferenceEquals(_vm.Current, item)) return;
-            await EnsureFullResAsync(applyActual: false, onlyWhenZoomed: false, silent: true, ct: ct);
-        }
-        catch (OperationCanceledException) { }
-        catch { }
     }
 
     private async Task FillMetadataAsync(ImageItem item)
@@ -390,13 +371,13 @@ public partial class MainWindow : Window
             {
                 _vm.FullImage = full;
                 _fullResFor = item.FullPath;
+                bool isEmbeddedFallback = _zoomRefW > 0 && full.PixelWidth < _zoomRefW * 0.9;
                 _zoomRefW = full.PixelWidth;
                 var old = _vm.LargeImage;
                 if (!applyActual && old != null && old.PixelWidth > 0)
                 {
                     if (_mode == ZoomMode.Fit)
                     {
-                        // 适应窗口态静默换原图：保持适应窗口与精确画面位置，只提升清晰度
                         _vm.LargeImage = full;
                         ApplyFit();
                     }
@@ -409,13 +390,19 @@ public partial class MainWindow : Window
                         _vm.ZoomText = Math.Abs(ZoomPct() - 100.0) < 0.5 ? "100%" : $"自由缩放 {ZoomPct():F0}%";
                         ApplyView();
                     }
-                    if (!silent) _vm.StatusText = $"已切换为原图细节（{full.PixelWidth}×{full.PixelHeight}）";
+                    if (!silent)
+                        _vm.StatusText = isEmbeddedFallback
+                            ? $"已显示内嵌高清预览（{full.PixelWidth}×{full.PixelHeight}，高效率 RAW 暂不支持开源全解）"
+                            : $"已切换为原图细节（{full.PixelWidth}×{full.PixelHeight}）";
                 }
                 else
                 {
                     _vm.LargeImage = full;
                     ApplyActual();
-                    if (!silent) _vm.StatusText = $"100% 原图已就绪（{full.PixelWidth}×{full.PixelHeight}）";
+                    if (!silent)
+                        _vm.StatusText = isEmbeddedFallback
+                            ? $"已显示内嵌高清预览（{full.PixelWidth}×{full.PixelHeight}，高效率 RAW 暂不支持开源全解）"
+                            : $"100% 原图已就绪（{full.PixelWidth}×{full.PixelHeight}）";
                 }
             }
             else if (!silent) _vm.StatusText = "原图解码失败";
@@ -565,10 +552,10 @@ public partial class MainWindow : Window
         _vm.ZoomText = Math.Abs(ZoomPct() - 100.0) < 0.5 ? "100%" : $"自由缩放 {ZoomPct():F0}%";
         ApplyView();
 
-        // 任何缩放入口（Alt+滚轮 / ↑↓ / +-）放大时立即无缝切换全分辨率原图，彻底杜绝放大发糊
+        // 仅在用户执行放大操作时才按需后台解码原像素全图（无缝替换，零跳动）
         var cur = _vm.Current;
-        if (cur != null && _fullResFor != cur.FullPath && (factor > 1.0 || _viewScale >= 0.85))
-            _ = EnsureFullResAsync(applyActual: false, onlyWhenZoomed: false, silent: true);
+        if (cur != null && _fullResFor != cur.FullPath && factor > 1.0)
+            _ = EnsureFullResAsync(applyActual: false, onlyWhenZoomed: false, silent: false);
     }
 
     private void OnImageWheel(object sender, MouseWheelEventArgs e)

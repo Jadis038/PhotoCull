@@ -17,8 +17,8 @@ namespace YingShai.Core.Cache;
 /// </summary>
 public sealed class ThumbnailCache : IDisposable
 {
-    /// <summary>解码器版本：改了缩略图/预览分辨率策略就 +1，旧模糊缓存自动失效。</summary>
-    public const int DecoderVersion = 4;
+    /// <summary>解码器版本：改了缩略图/预览分辨率策略或解码逻辑就 +1，旧缓存自动失效。</summary>
+    public const int DecoderVersion = 5;
 
     private readonly StateStore _store;
     private readonly AppSettings _settings;

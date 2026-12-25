@@ -33,19 +33,20 @@ public sealed class DecodeOutcome
 /// </summary>
 public static class ImageDecoder
 {
-    public const int StripSize = 160;     // 缩略图条
-    public const int PreviewSize = 2048;  // 大图首帧高清预览（2K，随后后台无缝升原图）
+    public const int StripSize = 160;     // 缩略图条（按长边 160）
+    public const int PreviewSize = 2160;  // 大图预览短边上限（2160p = 4K；仅用户放大时再解原像素）
 
-    /// <summary>解码一张的预览图（缩略图条/大图共用，只是 maxSide 不同）。</summary>
+    /// <summary>解码一张的预览图（缩略图条按长边；大图预览按短边 ≤ 2160p）。</summary>
     public static DecodeOutcome DecodePreview(string path, int maxSide)
     {
         var sw = Stopwatch.StartNew();
+        bool byShortSide = maxSide > 256;
         try
         {
             string ext = Path.GetExtension(path);
             if (LibRawImage.IsRawExtension(ext))
-                return DecodeRaw(path, maxSide, sw);
-            return DecodeWic(path, maxSide, sw);
+                return DecodeRaw(path, maxSide, byShortSide, sw);
+            return DecodeWic(path, maxSide, byShortSide, sw);
         }
         catch (Exception ex)
         {
@@ -53,12 +54,12 @@ public static class ImageDecoder
         }
     }
 
-    private static DecodeOutcome DecodeRaw(string path, int maxSide, Stopwatch sw)
+    private static DecodeOutcome DecodeRaw(string path, int maxSide, bool byShortSide, Stopwatch sw)
     {
         if (!LibRawImage.TryOpen(path, out var img, out var openError) || img == null)
         {
             // LibRaw 不认（例如 X3F）：退回 WIC 试试，不行就明确报错
-            var wic = TryWicFallback(path, maxSide, sw, openError);
+            var wic = TryWicFallback(path, maxSide, byShortSide, sw, openError);
             return wic;
         }
 
@@ -69,7 +70,9 @@ public static class ImageDecoder
 
             if (preview?.Kind == LibRawImageKind.Jpeg && preview.JpegData != null)
             {
-                var d = WicImage.DecodeScaled(preview.JpegData, maxSide);
+                var d = byShortSide
+                    ? WicImage.DecodeScaledByShortSide(preview.JpegData, maxSide)
+                    : WicImage.DecodeScaled(preview.JpegData, maxSide);
                 var merged = Merge(meta, d.Exif, d.SourceWidth, d.SourceHeight);
                 // 色彩空间：文件里没有明确标签就不猜，保持"—"（用户要求）
                 sw.Stop();
@@ -83,11 +86,53 @@ public static class ImageDecoder
             if (preview?.Kind == LibRawImageKind.Bitmap && preview.RgbData != null && preview.Width > 0)
             {
                 var bs = WicImage.FromRgb24(preview.RgbData, preview.Width, preview.Height, preview.Width * 3);
-                var scaled = WicImage.ScaleToMaxSide(bs, maxSide);
+                var scaled = byShortSide
+                    ? WicImage.ScaleToShortSide(bs, maxSide)
+                    : WicImage.ScaleToMaxSide(bs, maxSide);
                 sw.Stop();
                 return new DecodeOutcome
                 {
                     Bitmap = scaled, Metadata = meta, Source = DecodeSource.LibRawThumbBitmap,
+                    ElapsedMs = sw.Elapsed.TotalMilliseconds
+                };
+            }
+
+            // 尼康 Z8 / Z9 / Zf / Z6III 高效率 RAW（HE / HE*）：内嵌 H.265 预览流，内存封装 HEIF 后交由 WIC 解码
+            var hevcBmp = NikonHevcPreview.TryDecodePreview(path, maxSide, byShortSide, out int hevcOrient, out bool isTico);
+            if (hevcBmp != null)
+            {
+                // 补齐色彩空间标签（无标签保持 "—" 不猜）
+                if (meta.ColorSpace == null)
+                {
+                    var (cs, prof) = TiffRawTags.ReadColorSpaceTags(path);
+                    if (cs != null) meta.ColorSpace = ExifReader.ColorSpaceName(cs);
+                    else if (!string.IsNullOrWhiteSpace(prof)) meta.ColorSpace = prof;
+                }
+                sw.Stop();
+                return new DecodeOutcome
+                {
+                    Bitmap = hevcBmp,
+                    Metadata = new PhotoMetadata
+                    {
+                        Make = meta.Make, Model = meta.Model, Lens = meta.Lens,
+                        FocalLengthMm = meta.FocalLengthMm, ApertureF = meta.ApertureF,
+                        ShutterSeconds = meta.ShutterSeconds, Iso = meta.Iso,
+                        TakenAt = meta.TakenAt, PixelWidth = meta.PixelWidth, PixelHeight = meta.PixelHeight,
+                        ColorSpace = meta.ColorSpace, Orientation = hevcOrient
+                    },
+                    Source = DecodeSource.LibRawThumb,
+                    ElapsedMs = sw.Elapsed.TotalMilliseconds
+                };
+            }
+
+            // 严禁把 intoPIX TicoRAW 交给 LibRaw 0.21.1 做 demosaic（会返回 rc=0 的全屏彩虹乱码）
+            if (isTico || NikonHevcPreview.IsIntoPixTicoRaw(path))
+            {
+                sw.Stop();
+                return new DecodeOutcome
+                {
+                    Error = "尼康高效率 RAW（HE/TicoRAW）需要系统 HEVC/HEIF 图像扩展以显示预览",
+                    Metadata = meta, Source = DecodeSource.LibRawFullSlow,
                     ElapsedMs = sw.Elapsed.TotalMilliseconds
                 };
             }
@@ -103,7 +148,9 @@ public static class ImageDecoder
                     Metadata = meta, Source = DecodeSource.LibRawFullSlow, ElapsedMs = sw.Elapsed.TotalMilliseconds
                 };
             }
-            var small = WicImage.ScaleToMaxSide(full, maxSide);
+            var small = byShortSide
+                ? WicImage.ScaleToShortSide(full, maxSide)
+                : WicImage.ScaleToMaxSide(full, maxSide);
             sw.Stop();
             // demosaic 输出即 sRGB（output_color=1），可如实标注
             meta.ColorSpace ??= "sRGB";
@@ -115,9 +162,11 @@ public static class ImageDecoder
         }
     }
 
-    private static DecodeOutcome DecodeWic(string path, int maxSide, Stopwatch sw)
+    private static DecodeOutcome DecodeWic(string path, int maxSide, bool byShortSide, Stopwatch sw)
     {
-        var d = WicImage.DecodeFileScaled(path, maxSide);
+        var d = byShortSide
+            ? WicImage.DecodeFileScaledByShortSide(path, maxSide)
+            : WicImage.DecodeFileScaled(path, maxSide);
         var meta = Merge(new PhotoMetadata(), d.Exif, d.SourceWidth, d.SourceHeight);
         sw.Stop();
         return new DecodeOutcome
@@ -127,11 +176,13 @@ public static class ImageDecoder
         };
     }
 
-    private static DecodeOutcome TryWicFallback(string path, int maxSide, Stopwatch sw, string librawError)
+    private static DecodeOutcome TryWicFallback(string path, int maxSide, bool byShortSide, Stopwatch sw, string librawError)
     {
         try
         {
-            var d = WicImage.DecodeFileScaled(path, maxSide);
+            var d = byShortSide
+                ? WicImage.DecodeFileScaledByShortSide(path, maxSide)
+                : WicImage.DecodeFileScaled(path, maxSide);
             var meta = Merge(new PhotoMetadata(), d.Exif, d.SourceWidth, d.SourceHeight);
             sw.Stop();
             return new DecodeOutcome { Bitmap = d.Bitmap, Metadata = meta, Source = DecodeSource.WicFile, ElapsedMs = sw.Elapsed.TotalMilliseconds };
@@ -197,7 +248,29 @@ public static class ImageDecoder
                     }
                 }
 
-                // ② 完整 demosaic 兜底（内嵌预览缺失或太小）
+                // ② 尼康 HE/HE*（intoPIX TicoRAW）拦截：绝不调用 LibRaw 0.21.1 demosaic（会输出全屏彩虹乱码），
+                //    改返回清晰的内嵌 H.265 高清预览（如 1620×1080）
+                if (NikonHevcPreview.IsIntoPixTicoRaw(path))
+                {
+                    var hevcBmp = NikonHevcPreview.TryDecodePreview(path, int.MaxValue, byShortSide: false, out _, out _);
+                    sw.Stop();
+                    if (hevcBmp != null)
+                        return new DecodeOutcome
+                        {
+                            Bitmap = hevcBmp,
+                            Metadata = meta,
+                            Source = DecodeSource.LibRawThumb,
+                            ElapsedMs = sw.Elapsed.TotalMilliseconds
+                        };
+                    return new DecodeOutcome
+                    {
+                        Error = "尼康高效率 RAW（HE/TicoRAW）需要系统 HEVC/HEIF 图像扩展以显示预览",
+                        Metadata = meta,
+                        ElapsedMs = sw.Elapsed.TotalMilliseconds
+                    };
+                }
+
+                // ③ 完整 demosaic 兜底（非 TicoRAW 且内嵌预览缺失或太小）
                 var full = img.TryDecodeFull(out string ferr, demosaicQuality);
                 sw.Stop();
                 if (full == null)

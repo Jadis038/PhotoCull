@@ -207,3 +207,4 @@ WiX v4.0.5，`Scope="perUser"` → LUA 包，免 UAC；安装到 `%LOCALAPPDATA%
 | 缩略图条用灰阶替代"降饱和" | 视觉达标且零成本，避免 ShaderEffect 软件渲染 |
 | v1.1.0 暗房视觉美化不改动 `YingShai.Core` 底层 | 纯 WPF 表现层升级：`Theme.xaml` 全部画刷 `Freeze` 消除监听开销、DWM 原生深色标题栏、自定义细长暗色滚动条/下拉框/拨动开关、2×2 EXIF 曝光卡；虚拟化缩略图模板禁用阴影/模糊特效，保持 60fps 流畅度 |
 | v1.1.2 预览图永远清晰（禁用大图 `ShellThumbnail` + 2K 首帧 + 自动原图） | `ShellThumbnail` 仅限用于下方缩略图条（≤256px）；上方大图首帧升至 `2048px`（缓存 `DecoderVersion=4`，JPEG 质量 93）；停留 150ms 或任意缩放入口（`Alt+滚轮`、`↑↓`、`+/-`、`Enter`、双击）后台静默无缝升级至全分辨率原图 |
+| v1.1.3 短边 2160p 按需放大 + 尼康 Z8 HE/HE* 预览修复 | 默认大图预览按短边 ≤ `2160p`（`DecoderVersion=5`），仅在用户放大时按需解码原像素全图（更快更省内存）；新增 `NikonHevcPreview`，提取 NEF SubIFD 中的 H.265 Annex-B 预览流在内存封装 `.heic` 交由 WIC 解码，并拦截 intoPIX TicoRAW 不再误送 `LibRaw 0.21.1` demosaic（彻底根治彩色斜纹乱码） |
