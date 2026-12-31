@@ -2,6 +2,20 @@ using System.IO;
 
 namespace YingShai.Core;
 
+public enum OutputDirKind
+{
+    DefaultSubfolder,  // <sourceFolder>\筛选
+    MultiCamParent,    // <parentOfSourceFolder>\筛选
+    Custom,            // 用户指定的自定义目录（直接存入，不再套一层「筛选」）
+    MissingParent      // 多机位模式开启且无自定义目录，但 sourceFolder 位于盘符/共享根目录无上一级目录
+}
+
+public readonly record struct OutputDirResolution(
+    string? OutputPath,
+    OutputDirKind Kind,
+    bool NeedsCustomSelection,
+    bool IsSameAsSource);
+
 /// <summary>
 /// 全局路径约定。用户数据全部放在 %LOCALAPPDATA%\影·筛\ 下（中文目录，Windows 完全支持）。
 /// 图片目录里只会出现一个「筛选」子目录，绝不写数据库文件。
@@ -60,5 +74,63 @@ public static class AppPaths
     public static string SafeFileName(string path)
     {
         try { return Path.GetFileName(path); } catch { return path; }
+    }
+
+    /// <summary>标准化目录路径（保留根目录末尾反斜杠，其余去除末尾斜杠）。</summary>
+    public static string NormalizeDirPath(string path)
+    {
+        string full = Path.GetFullPath(path);
+        string? root = Path.GetPathRoot(full);
+        if (!string.IsNullOrEmpty(root) &&
+            string.Equals(full.TrimEnd('\\', '/'), root.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+            return root;
+        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
+
+    /// <summary>
+    /// 安全获取目录的上一级目录。若为盘符根目录（如 F:\）或 UNC 共享根（如 \\server\share）则返回 null。
+    /// 避免直接对 "F:" 调用 Directory.GetParent 产生相对路径误判。
+    /// </summary>
+    public static string? TryGetParentDirectory(string folderPath)
+    {
+        if (string.IsNullOrWhiteSpace(folderPath)) return null;
+        try
+        {
+            string full = Path.GetFullPath(folderPath);
+            string? root = Path.GetPathRoot(full);
+            if (string.IsNullOrEmpty(root)) return null;
+            string fullTrim = full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string rootTrim = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (string.Equals(fullTrim, rootTrim, StringComparison.OrdinalIgnoreCase))
+                return null;
+            return Directory.GetParent(fullTrim)?.FullName;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>统一解析成片存放目录（自定义目录 > 多机位父级「筛选」 > 默认子目录「筛选」）。</summary>
+    public static OutputDirResolution ResolveOutputDir(string? sourceFolder, Settings.AppSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.CustomOutputDir))
+        {
+            string custom = NormalizeDirPath(settings.CustomOutputDir);
+            bool same = !string.IsNullOrWhiteSpace(sourceFolder) &&
+                        string.Equals(custom, NormalizeDirPath(sourceFolder), StringComparison.OrdinalIgnoreCase);
+            return new OutputDirResolution(custom, OutputDirKind.Custom, NeedsCustomSelection: false, IsSameAsSource: same);
+        }
+
+        if (settings.MultiCamMode)
+        {
+            if (string.IsNullOrWhiteSpace(sourceFolder))
+                return new OutputDirResolution(null, OutputDirKind.MultiCamParent, NeedsCustomSelection: false, IsSameAsSource: false);
+            string? parent = TryGetParentDirectory(sourceFolder);
+            if (parent == null)
+                return new OutputDirResolution(null, OutputDirKind.MissingParent, NeedsCustomSelection: true, IsSameAsSource: false);
+            return new OutputDirResolution(Path.Combine(parent, FilterFolderName), OutputDirKind.MultiCamParent, NeedsCustomSelection: false, IsSameAsSource: false);
+        }
+
+        if (string.IsNullOrWhiteSpace(sourceFolder))
+            return new OutputDirResolution(null, OutputDirKind.DefaultSubfolder, NeedsCustomSelection: false, IsSameAsSource: false);
+        return new OutputDirResolution(Path.Combine(Path.GetFullPath(sourceFolder), FilterFolderName), OutputDirKind.DefaultSubfolder, NeedsCustomSelection: false, IsSameAsSource: false);
     }
 }

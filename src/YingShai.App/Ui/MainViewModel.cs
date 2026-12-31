@@ -140,6 +140,53 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public string MarkModeText => MarkByMove ? "当前：移动" : "当前：复制";
 
+    // ——— 成片存放位置（多机位模式 / 自定义位置） ———
+
+    public bool HasCustomOutputDir => !string.IsNullOrWhiteSpace(Session.Settings.CustomOutputDir);
+
+    public string CustomOutputButtonText => HasCustomOutputDir ? "已自定义位置" : "存放位置";
+
+    public string MultiCamToolTip
+    {
+        get
+        {
+            string baseTip = "默认关闭（成片放入照片目录\\筛选）；开启后放入照片所在文件夹上一级目录的「筛选」文件夹。若无上一级目录，将自动打开自定义存放位置界面。";
+            if (HasCustomOutputDir)
+                return baseTip + $"\n（注意：当前已设自定义位置，将优先存入：{Session.Settings.CustomOutputDir}）";
+            return baseTip;
+        }
+    }
+
+    public string OutputDirToolTip
+    {
+        get
+        {
+            var r = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+            return r.Kind switch
+            {
+                YingShai.Core.OutputDirKind.Custom => r.IsSameAsSource
+                    ? $"自定义成片存放位置：{r.OutputPath}\n⚠ 不能与当前照片目录相同，点击修改或恢复默认"
+                    : $"自定义成片存放位置（优先生效）：{r.OutputPath}\n点击修改或恢复默认",
+                YingShai.Core.OutputDirKind.MultiCamParent => r.OutputPath != null
+                    ? $"多机位模式成片位置：{r.OutputPath}\n点击设置自定义成片存放位置"
+                    : "多机位模式已开启：打开文件夹后放入上一级目录\\筛选\n点击设置自定义成片存放位置",
+                YingShai.Core.OutputDirKind.MissingParent =>
+                    "当前目录没有上一级目录，点击设置自定义成片存放位置",
+                _ => r.OutputPath != null
+                    ? $"默认成片位置：{r.OutputPath}\n点击设置自定义成片存放位置"
+                    : "默认成片位置：照片目录\\筛选\n点击设置自定义成片存放位置"
+            };
+        }
+    }
+
+    public void RefreshOutputLocation()
+    {
+        Raise(nameof(HasCustomOutputDir));
+        Raise(nameof(CustomOutputButtonText));
+        Raise(nameof(MultiCamToolTip));
+        Raise(nameof(OutputDirToolTip));
+    }
+
     // ——— 状态 ———
 
     private string _statusText = "拖入文件夹或用「打开文件夹」开始";

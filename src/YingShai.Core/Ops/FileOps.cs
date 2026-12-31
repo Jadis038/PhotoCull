@@ -63,8 +63,15 @@ public static class FileOps
     {
         try
         {
-            string root = Path.GetPathRoot(Path.GetFullPath(anyPathInVolume))!;
-            if (GetDiskFreeSpaceExW(root, out ulong free, out _, out _)) return (long)free;
+            string? probe = Path.GetFullPath(anyPathInVolume);
+            while (!string.IsNullOrEmpty(probe) && !Directory.Exists(AppPaths.ToLongPath(probe)))
+            {
+                probe = AppPaths.TryGetParentDirectory(probe);
+            }
+            if (string.IsNullOrEmpty(probe))
+                probe = Path.GetPathRoot(Path.GetFullPath(anyPathInVolume));
+            if (!string.IsNullOrEmpty(probe) && GetDiskFreeSpaceExW(probe, out ulong free, out _, out _))
+                return (long)free;
         }
         catch { }
         return -1;

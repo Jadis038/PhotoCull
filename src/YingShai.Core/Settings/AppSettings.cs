@@ -22,6 +22,10 @@ public sealed class AppSettings
     public MarkMode MarkMode { get; set; } = MarkMode.Copy;
     /// <summary>缩略图条「帧针模式」：中线对准哪张就查看哪张（默认开）。</summary>
     public bool PlayheadMode { get; set; } = true;
+    /// <summary>「多机位模式」：开启后成片放入当前照片文件夹上一级目录的「筛选」文件夹（默认关）。</summary>
+    public bool MultiCamMode { get; set; } = false;
+    /// <summary>用户自定义的成片存放目录（非空时优先生效；null/空表示使用默认或多机位规则）。</summary>
+    public string? CustomOutputDir { get; set; }
 
     /// <summary>右侧信息栏宽度（像素）。</summary>
     public double InfoPanelWidth { get; set; } = 270;

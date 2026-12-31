@@ -48,6 +48,9 @@ public sealed class SelfTest
             TestReadOnlyAndLocked();
             TestExternalDeleteOfCopy();
             TestOpenFileSelectsFolder();
+            TestMultiCamModeAndConflicts();
+            TestOutputPathResolutionEdges();
+            TestCustomOutputDir();
         }
         catch (Exception ex)
         {
@@ -579,6 +582,133 @@ public sealed class SelfTest
             var item = session.SelectByPath(target);
             Assert("按文件路径选中了正确的图", item != null && item.Name == "IMG_2.jpg", item?.Name ?? "null");
             Assert("列表来自该文件所在文件夹", session.TotalCount == 3, $"实际 {session.TotalCount}");
+        }
+        finally { session.Dispose(); store.Dispose(); CleanupDb(db); }
+    }
+
+    /// <summary>验收 18：多机位模式 → 存入上一级「筛选」，双机位同名自动编号，独立取消与撤销。</summary>
+    private void TestMultiCamModeAndConflicts()
+    {
+        Console.WriteLine("18) 多机位模式：上一级「筛选」+ 同名冲突 + 独立取消与撤销");
+        string parent = Path.Combine(_root, "多机位测试");
+        string camA = Path.Combine(parent, "机位A");
+        string camB = Path.Combine(parent, "机位B");
+        Directory.CreateDirectory(camA);
+        Directory.CreateDirectory(camB);
+        string imgA = Path.Combine(camA, "IMG_1.jpg");
+        string imgB = Path.Combine(camB, "IMG_1.jpg");
+        byte[] bytesA = Encoding.ASCII.GetBytes("CAMERA-A-CONTENT-111");
+        byte[] bytesB = Encoding.ASCII.GetBytes("CAMERA-B-CONTENT-2222222");
+        File.WriteAllBytes(imgA, bytesA);
+        File.WriteAllBytes(imgB, bytesB);
+
+        var (sA, stA, dbA) = NewSession();
+        var (sB, stB, dbB) = NewSession();
+        try
+        {
+            sA.Settings.MultiCamMode = true;
+            sB.Settings.MultiCamMode = true;
+            sA.OpenFolderAsync(camA).GetAwaiter().GetResult();
+            sB.OpenFolderAsync(camB).GetAwaiter().GetResult();
+
+            var rA = sA.ToggleMarkAsync(sA.Items[0]).GetAwaiter().GetResult();
+            string sharedFilter = Path.Combine(parent, AppPaths.FilterFolderName);
+            string destA = Path.Combine(sharedFilter, "IMG_1.jpg");
+            Assert("机位A 标记成功且写入上一级「筛选」", rA.Ok && File.Exists(destA), rA.Error ?? destA);
+            Assert("机位A 子目录内未创建「筛选」", !Directory.Exists(Path.Combine(camA, AppPaths.FilterFolderName)));
+
+            var rB = sB.ToggleMarkAsync(sB.Items[0]).GetAwaiter().GetResult();
+            string destB = Path.Combine(sharedFilter, "IMG_1 (1).jpg");
+            Assert("机位B 同名文件自动编号为 IMG_1 (1).jpg", rB.Ok && File.Exists(destB), rB.Error ?? destB);
+            Assert("机位A 副本未被覆盖", File.ReadAllBytes(destA).SequenceEqual(bytesA));
+            Assert("机位B 副本内容正确", File.ReadAllBytes(destB).SequenceEqual(bytesB));
+
+            var uB = sB.ToggleMarkAsync(sB.Items[0]).GetAwaiter().GetResult();
+            Assert("机位B 取消后 IMG_1 (1).jpg 已移除", uB.Ok && !File.Exists(destB), uB.Error ?? "");
+            Assert("机位A 副本不受影响仍完好存在", File.Exists(destA) && File.ReadAllBytes(destA).SequenceEqual(bytesA));
+
+            var undoB = sB.Marks.UndoAsync().GetAwaiter().GetResult();
+            Assert("机位B 撤销取消后副本恢复", undoB.Ok && File.Exists(destB), undoB.Error ?? "");
+            Assert("两台机位原文件均未被改动", File.Exists(imgA) && File.Exists(imgB));
+        }
+        finally
+        {
+            sA.Dispose(); stA.Dispose(); CleanupDb(dbA);
+            sB.Dispose(); stB.Dispose(); CleanupDb(dbB);
+        }
+    }
+
+    /// <summary>验收 19：路径解析边界（默认 / 多机位 / 末尾斜杠 / 盘符根 / UNC 共享根）。</summary>
+    private void TestOutputPathResolutionEdges()
+    {
+        Console.WriteLine("19) 输出路径解析边界");
+        var s = new AppSettings { MultiCamMode = false };
+        var r1 = AppPaths.ResolveOutputDir(@"C:\Users\16774\Desktop\12", s);
+        Assert("默认模式指向当前目录\\筛选",
+            r1.Kind == OutputDirKind.DefaultSubfolder && r1.OutputPath == @"C:\Users\16774\Desktop\12\筛选" && !r1.NeedsCustomSelection,
+            r1.OutputPath ?? "null");
+
+        s.MultiCamMode = true;
+        var r2 = AppPaths.ResolveOutputDir(@"C:\Users\16774\Desktop\12", s);
+        Assert("多机位模式指向父目录\\筛选",
+            r2.Kind == OutputDirKind.MultiCamParent && r2.OutputPath == @"C:\Users\16774\Desktop\筛选" && !r2.NeedsCustomSelection,
+            r2.OutputPath ?? "null");
+
+        var r3 = AppPaths.ResolveOutputDir(@"C:\Users\16774\Desktop\12\", s);
+        Assert("末尾反斜杠不影响父目录解析",
+            r3.Kind == OutputDirKind.MultiCamParent && r3.OutputPath == @"C:\Users\16774\Desktop\筛选",
+            r3.OutputPath ?? "null");
+
+        var r4 = AppPaths.ResolveOutputDir(@"F:\12", s);
+        Assert("盘符一级子目录的父目录是盘符根\\筛选",
+            r4.Kind == OutputDirKind.MultiCamParent && r4.OutputPath == @"F:\筛选",
+            r4.OutputPath ?? "null");
+
+        var r5 = AppPaths.ResolveOutputDir(@"F:\", s);
+        Assert("盘符根目录无上一级 → 需自定义选择",
+            r5.Kind == OutputDirKind.MissingParent && r5.NeedsCustomSelection && r5.OutputPath == null,
+            $"{r5.Kind} {r5.OutputPath}");
+
+        var r6 = AppPaths.ResolveOutputDir(@"\\server\share", s);
+        Assert("UNC 共享根无上一级 → 需自定义选择",
+            r6.Kind == OutputDirKind.MissingParent && r6.NeedsCustomSelection && r6.OutputPath == null,
+            $"{r6.Kind} {r6.OutputPath}");
+    }
+
+    /// <summary>验收 20：自定义成片存放位置（优先级 / 标记 / 取消 / 撤销 / 同目录拦截）。</summary>
+    private void TestCustomOutputDir()
+    {
+        Console.WriteLine("20) 自定义成片存放位置");
+        string dir = MakeFolder("自定义源", 2);
+        string custom = Path.Combine(_root, "我的自定义成片");
+        Directory.CreateDirectory(custom);
+        var (session, store, db) = NewSession();
+        try
+        {
+            session.Settings.MultiCamMode = true;
+            session.Settings.CustomOutputDir = custom;
+            session.OpenFolderAsync(dir).GetAwaiter().GetResult();
+
+            var item = session.Items[0];
+            var r1 = session.ToggleMarkAsync(item).GetAwaiter().GetResult();
+            string dest = Path.Combine(custom, item.Name);
+            Assert("自定义目录优先生效且直接落盘", r1.Ok && File.Exists(dest), r1.Error ?? dest);
+            Assert("源目录与父目录均未建「筛选」",
+                !Directory.Exists(Path.Combine(dir, AppPaths.FilterFolderName)) &&
+                !Directory.Exists(Path.Combine(Directory.GetParent(dir)!.FullName, AppPaths.FilterFolderName)));
+
+            var u = session.ToggleMarkAsync(item).GetAwaiter().GetResult();
+            Assert("取消标记删除自定义目录副本且原文件保留", u.Ok && !File.Exists(dest) && File.Exists(item.FullPath));
+
+            var undo = session.Marks.UndoAsync().GetAwaiter().GetResult();
+            Assert("撤销取消后自定义目录副本恢复", undo.Ok && File.Exists(dest));
+
+            // 同目录拦截
+            session.Settings.CustomOutputDir = dir;
+            var item2 = session.Items[1];
+            var rSame = session.ToggleMarkAsync(item2).GetAwaiter().GetResult();
+            Assert("自定义位置等于源目录时拒绝标记", !rSame.Ok && item2.State == MarkState.None, rSame.Error ?? "");
+            Assert("同目录拦截后未生成重复文件", Directory.GetFiles(dir).Length == 2);
         }
         finally { session.Dispose(); store.Dispose(); CleanupDb(db); }
     }

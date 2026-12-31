@@ -272,17 +272,20 @@ public sealed class ViewerSession : IDisposable
     /// </summary>
     private async Task CheckConsistencyAsync(List<ImageItem> items, CancellationToken ct)
     {
-        var filterDir = Path.Combine(FolderPath, AppPaths.FilterFolderName);
+        var resolved = AppPaths.ResolveOutputDir(FolderPath, Settings);
         var filterFiles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(AppPaths.ToLongPath(filterDir)))
+        if (!string.IsNullOrEmpty(resolved.OutputPath) && !resolved.IsSameAsSource &&
+            Directory.Exists(AppPaths.ToLongPath(resolved.OutputPath)))
         {
             try
             {
-                foreach (var f in Directory.EnumerateFiles(AppPaths.ToLongPath(filterDir)))
+                foreach (var f in Directory.EnumerateFiles(AppPaths.ToLongPath(resolved.OutputPath)))
                     filterFiles[Path.GetFileName(f)] = f;
             }
             catch { }
         }
+
+        bool sharedOutput = resolved.Kind != OutputDirKind.DefaultSubfolder;
 
         await Task.Run(() =>
         {
@@ -294,15 +297,26 @@ public sealed class ViewerSession : IDisposable
                 {
                     if (!File.Exists(AppPaths.ToLongPath(rec.DestPath)))
                     {
-                        // 副本没了：先按文件名在「筛选」里找（用户可能改过名/搬过目录）
+                        // 副本没了：先按文件名在当前输出目录里找（用户可能改过名/搬过目录）
+                        // 共享父目录/自定义目录里可能混有其他机位的同名文件，要求文件大小一致才重绑
                         string name = Path.GetFileName(rec.DestPath);
                         if (filterFiles.TryGetValue(name, out var found))
                         {
-                            rec.DestPath = found;
                             var fi = new FileInfo(found);
-                            rec.DestSize = fi.Length;
-                            rec.DestMtimeTicks = fi.LastWriteTimeUtc.Ticks;
-                            Store.UpdateMarkDestination(FolderId, rec.ItemName, rec.DestPath, rec.DestSize, rec.DestMtimeTicks);
+                            if (!sharedOutput || (rec.DestSize > 0 && fi.Length == rec.DestSize))
+                            {
+                                rec.DestPath = found;
+                                rec.DestSize = fi.Length;
+                                rec.DestMtimeTicks = fi.LastWriteTimeUtc.Ticks;
+                                Store.UpdateMarkDestination(FolderId, rec.ItemName, rec.DestPath, rec.DestSize, rec.DestMtimeTicks);
+                            }
+                            else
+                            {
+                                Store.DeleteMark(FolderId, rec.ItemName);
+                                item.Record = null;
+                                item.State = MarkState.None;
+                                continue;
+                            }
                         }
                         else
                         {
@@ -319,11 +333,15 @@ public sealed class ViewerSession : IDisposable
         }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>索引库丢了（文件夹被移动/重建），但「筛选」里还有文件：按文件名重建标记状态。</summary>
+    /// <summary>索引库丢了（文件夹被移动/重建），但默认「筛选」里还有文件：按文件名重建标记状态。</summary>
     private bool TryRebuildFromFilterFolder(List<ImageItem> items, out List<MarkRecord> marks)
     {
         marks = new List<MarkRecord>();
-        var filterDir = Path.Combine(FolderPath, AppPaths.FilterFolderName);
+        var resolved = AppPaths.ResolveOutputDir(FolderPath, Settings);
+        // 多机位共享父目录或自定义目录里可能混有其他机位的同名文件，不能仅凭文件名盲目重建
+        if (resolved.Kind != OutputDirKind.DefaultSubfolder || string.IsNullOrEmpty(resolved.OutputPath))
+            return false;
+        var filterDir = resolved.OutputPath;
         if (!Directory.Exists(AppPaths.ToLongPath(filterDir))) return false;
         var byName = items.ToDictionary(i => i.Name, i => i, StringComparer.OrdinalIgnoreCase);
         int count = 0;

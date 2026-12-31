@@ -3,7 +3,7 @@
 > **Windows + macOS 双平台，为“一次拍几千张、只想赶紧挑出能用的”而生。**
 > 打开文件夹，看一眼，按空格；满意的照片自动复制进「筛选」文件夹。原文件永远不动。或许它不如Adobe Br功能全面，但是它也许更轻、更快、更容易入门与上手。
 
-[![Windows](https://img.shields.io/badge/Windows-v1.1.3-0078D4?logo=windows)](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.3)
+[![Windows](https://img.shields.io/badge/Windows-v1.2.0-0078D4?logo=windows)](https://github.com/Jadis038/PhotoCull/releases/tag/v1.2.0)
 [![macOS](https://img.shields.io/badge/macOS-1.1.0-000000?logo=apple)](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.1.0)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Apple%20Silicon-lightgrey)](#下载)
@@ -18,11 +18,11 @@
 
 | 平台 | 最新版本 | 安装包 | 系统要求 |
 |---|---|---|---|
-| **Windows** | **v1.1.3** | [PhotoCull-Setup-1.1.3.msi](https://github.com/Jadis038/PhotoCull/releases/download/v1.1.3/PhotoCull-Setup-1.1.3.msi) | Windows 10 21H2+ / Windows 11，x64 |
+| **Windows** | **v1.2.0** | [PhotoCull-Setup-1.2.0.msi](https://github.com/Jadis038/PhotoCull/releases/download/v1.2.0/PhotoCull-Setup-1.2.0.msi) | Windows 10 21H2+ / Windows 11，x64 |
 | **macOS** | **1.1.0** | [PhotoCull-1.1.0-macOS-arm64.dmg](https://github.com/Jadis038/PhotoCull/releases/download/macos-v1.1.0/PhotoCull-1.1.0-macOS-arm64.dmg) | macOS 12+，Apple Silicon（M1/M2/M3/M4…） |
 
 - Windows 安装包约 57 MB，macOS 安装包约 2.0 MB。
-- 发布页：[Windows v1.1.3](https://github.com/Jadis038/PhotoCull/releases/tag/v1.1.3) ｜ [macOS 1.1.0](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.1.0)
+- 发布页：[Windows v1.2.0](https://github.com/Jadis038/PhotoCull/releases/tag/v1.2.0) ｜ [macOS 1.1.0](https://github.com/Jadis038/PhotoCull/releases/tag/macos-v1.1.0)
 - 源码：[Windows/通用 `src/`](src/) ｜ [macOS `macos/`](macos/)
 
 ---
@@ -75,6 +75,7 @@
 
 ### Windows 支持
 
+- **多机位模式与自定义成片存放位置（v1.2.0）**：工具栏「帧针模式」右侧新增「多机位模式」开关（默认关闭，开启后成片存入上一级目录「筛选」，无上一级目录自动弹出自定义选择界面）及「存放位置」按钮（自定义目录优先生效、打开目录、一键恢复默认）
 - 全新中性暗房 UI（v1.1.0）：原生深色标题栏、暗色滚动条/下拉框/开关、2×2 曝光参数卡、零特效虚拟化缩略图条
 - Enter 100%、Z 适应窗口、0 清除星标、↑↓ 固定中心缩放、F11 全屏
 - S 保护锁定、数字标星、快捷键说明窗口

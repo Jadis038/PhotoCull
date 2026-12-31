@@ -35,6 +35,8 @@ public partial class MainWindow : Window
     private bool _panArmed;
     private ScrollViewer? _thumbScroll;
     private bool _needleSync;                       // 帧针模式下程序化选图时，暂时抑制帧针判定
+    private bool _updatingMultiCamToggle;           // 初始化/回滚多机位开关时抑制弹窗重入
+    internal bool SuppressDialogsForTest { get; set; } // 自动化测试期间抑制模态弹窗
     private DispatcherTimer? _needleSyncTimer;
     private const double ThumbItemWidthDefault = 168;
     private bool _playheadUIReady;                  // XAML 元素已就绪（InitializeComponent 后为 true）
@@ -130,8 +132,23 @@ public partial class MainWindow : Window
         if (Session.Items.Count == 0) _vm.StatusText = "这个文件夹里没有图片（只列第一层）";
 
         _vm.RaiseCounts();
+        RefreshOutputUi();
         _vm.StatusText = $"{Path.GetFileName(Session.FolderPath)}：共 {Session.TotalCount} 张，已筛 {Session.MarkedCount} 张（枚举 {Session.LastScanMs:F0} ms）";
         AfterItemsReset();
+        if (!SuppressDialogsForTest &&
+            YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings).NeedsCustomSelection)
+        {
+            _ = Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!SuppressDialogsForTest &&
+                    YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings).NeedsCustomSelection)
+                {
+                    OutputDirDialog.Show(this, Session.FolderPath, Session.Settings,
+                        "多机位模式已开启，但当前打开的文件夹没有上一级目录，请选择自定义成片存放位置。");
+                    RefreshOutputUi();
+                }
+            }), DispatcherPriority.ApplicationIdle);
+        }
         return true;
     }
 
@@ -722,6 +739,41 @@ public partial class MainWindow : Window
             _vm.StatusText = "该图已被保护锁定 —— 按 S 解锁后再取消筛选";
             return;
         }
+        YingShai.Core.OutputDirResolution resolved = default;
+        if (!wasMarked)
+        {
+            resolved = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+            if (resolved.NeedsCustomSelection)
+            {
+                if (!SuppressDialogsForTest)
+                {
+                    OutputDirDialog.Show(this, Session.FolderPath, Session.Settings,
+                        "当前照片目录没有上一级目录，请先选择自定义成片存放位置。");
+                    RefreshOutputUi();
+                    resolved = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+                }
+                if (resolved.NeedsCustomSelection)
+                {
+                    _vm.StatusText = "未设置成片存放位置，已取消标记";
+                    return;
+                }
+            }
+            if (resolved.IsSameAsSource)
+            {
+                if (!SuppressDialogsForTest)
+                {
+                    OutputDirDialog.Show(this, Session.FolderPath, Session.Settings,
+                        "当前自定义成片存放位置与所打开的照片目录相同，请重新选择其他目录或点击「恢复默认」。");
+                    RefreshOutputUi();
+                    resolved = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+                }
+                if (resolved.IsSameAsSource)
+                {
+                    _vm.StatusText = "自定义存放位置不能与当前照片目录相同，已取消标记";
+                    return;
+                }
+            }
+        }
         var result = await Session.ToggleMarkAsync(item);
         item.ApplyMarkVisual();
         _vm.RaiseCounts();
@@ -734,7 +786,11 @@ public partial class MainWindow : Window
         }
 
         if (result.Warning != null) _vm.StatusText = result.Warning;
-        else _vm.StatusText = wasMarked ? $"已取消筛选：{item.Name}" : $"已移入筛选：{item.Name}";
+        else if (wasMarked) _vm.StatusText = $"已取消筛选：{item.Name}";
+        else if (resolved.Kind == YingShai.Core.OutputDirKind.DefaultSubfolder)
+            _vm.StatusText = $"已移入筛选：{item.Name}";
+        else
+            _vm.StatusText = $"已移入「{resolved.OutputPath}」：{item.Name}";
         // 标记后停留在当前图上（用户可确认绿勾），用 → / 单击继续看下一张
     }
 
@@ -767,6 +823,96 @@ public partial class MainWindow : Window
 
     private void OnPlayheadModeChecked(object sender, RoutedEventArgs e) => SetPlayheadMode(true);
     private void OnPlayheadModeUnchecked(object sender, RoutedEventArgs e) => SetPlayheadMode(false);
+
+    // —————————————— 多机位模式 / 自定义成片存放位置 ——————————————
+
+    private void RefreshOutputUi()
+    {
+        _vm.RefreshOutputLocation();
+        if (CustomOutputButton == null) return;
+        string key = _vm.HasCustomOutputDir ? "AccentBorderBrush" : "ControlBorderBrush";
+        if (TryFindResource(key) is Brush b) CustomOutputButton.BorderBrush = b;
+    }
+
+    private void OnMultiCamModeChecked(object sender, RoutedEventArgs e)
+    {
+        if (!_playheadUIReady || _updatingMultiCamToggle) return;
+        Session.Settings.MultiCamMode = true;
+        Session.Settings.Save();
+
+        var resolved = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+        if (resolved.Kind == YingShai.Core.OutputDirKind.Custom)
+        {
+            RefreshOutputUi();
+            _vm.StatusText = $"已开启多机位模式（当前已设自定义位置「{resolved.OutputPath}」，将优先存入自定义目录）";
+            return;
+        }
+        if (resolved.NeedsCustomSelection)
+        {
+            if (!SuppressDialogsForTest)
+            {
+                OutputDirDialog.Show(this, Session.FolderPath, Session.Settings,
+                    "当前照片目录没有上一级目录，请选择自定义成片存放位置。");
+            }
+            resolved = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+            if (resolved.NeedsCustomSelection)
+            {
+                _updatingMultiCamToggle = true;
+                try { MultiCamModeToggle.IsChecked = false; }
+                finally { _updatingMultiCamToggle = false; }
+                Session.Settings.MultiCamMode = false;
+                Session.Settings.Save();
+                RefreshOutputUi();
+                _vm.StatusText = "当前目录无上一级目录且未指定自定义位置，已保持关闭多机位模式";
+                return;
+            }
+            RefreshOutputUi();
+            _vm.StatusText = $"已开启多机位模式并设置自定义位置：{resolved.OutputPath}";
+            return;
+        }
+
+        RefreshOutputUi();
+        _vm.StatusText = resolved.OutputPath != null
+            ? $"已开启多机位模式：成片将存入 {resolved.OutputPath}"
+            : "已开启多机位模式：成片将存入照片所在文件夹上一级目录的「筛选」文件夹";
+    }
+
+    private void OnMultiCamModeUnchecked(object sender, RoutedEventArgs e)
+    {
+        if (!_playheadUIReady || _updatingMultiCamToggle) return;
+        Session.Settings.MultiCamMode = false;
+        Session.Settings.Save();
+        RefreshOutputUi();
+
+        var resolved = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+        if (resolved.Kind == YingShai.Core.OutputDirKind.Custom)
+            _vm.StatusText = $"已关闭多机位模式（当前仍使用自定义位置：{resolved.OutputPath}）";
+        else
+            _vm.StatusText = resolved.OutputPath != null
+                ? $"已关闭多机位模式：成片将存入 {resolved.OutputPath}"
+                : "已关闭多机位模式：成片将存入照片目录「筛选」文件夹";
+    }
+
+    private void OnChooseCustomOutputDir(object sender, RoutedEventArgs e)
+    {
+        bool changed = OutputDirDialog.Show(this, Session.FolderPath, Session.Settings);
+        RefreshOutputUi();
+        if (!changed) return;
+
+        var resolved = YingShai.Core.AppPaths.ResolveOutputDir(Session.FolderPath, Session.Settings);
+        if (resolved.Kind == YingShai.Core.OutputDirKind.Custom)
+            _vm.StatusText = $"已设置自定义成片存放位置：{resolved.OutputPath}";
+        else if (resolved.Kind == YingShai.Core.OutputDirKind.MultiCamParent)
+            _vm.StatusText = resolved.OutputPath != null
+                ? $"已恢复多机位模式默认位置：{resolved.OutputPath}"
+                : "已清除自定义位置，当前为多机位模式";
+        else if (resolved.NeedsCustomSelection)
+            _vm.StatusText = "已清除自定义位置（当前目录无上一级目录，筛选时将提示选择）";
+        else
+            _vm.StatusText = resolved.OutputPath != null
+                ? $"已恢复默认成片存放位置：{resolved.OutputPath}"
+                : "已恢复默认成片存放位置（照片目录\\筛选）";
+    }
 
     private void SetNeedleVisual(double xInViewport)
     {
@@ -1425,6 +1571,10 @@ public partial class MainWindow : Window
     {
         OnSortDirChanged();
         PlayheadModeToggle.IsChecked = Session.Settings.PlayheadMode;
+        _updatingMultiCamToggle = true;
+        try { MultiCamModeToggle.IsChecked = Session.Settings.MultiCamMode; }
+        finally { _updatingMultiCamToggle = false; }
+        RefreshOutputUi();
         UpdateEmptyHint();
         // 信息栏 / 缩略图条：恢复上次宽度/高度与收起状态
         _savedInfoWidth = Session.Settings.InfoPanelWidth > 80 ? Session.Settings.InfoPanelWidth : 270;

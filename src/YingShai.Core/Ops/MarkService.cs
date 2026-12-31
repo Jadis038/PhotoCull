@@ -188,7 +188,12 @@ public sealed class MarkService
     {
         string src = item.FullPath;
         string dir = Path.GetDirectoryName(src)!;
-        string filterDir = Path.Combine(dir, AppPaths.FilterFolderName);
+        var resolved = AppPaths.ResolveOutputDir(dir, _settings);
+        if (resolved.NeedsCustomSelection || string.IsNullOrEmpty(resolved.OutputPath))
+            return OpResult.Fail("当前照片目录没有上一级目录，请先设置自定义成片存放位置");
+        if (resolved.IsSameAsSource)
+            return OpResult.Fail("自定义成片存放位置不能与当前照片目录相同，请在工具栏修改存放位置或恢复默认");
+        string filterDir = resolved.OutputPath;
 
         // 失败回滚需要的东西
         var created = new List<string>();       // 我们在「筛选」里新建的文件（失败要删掉）
@@ -205,13 +210,13 @@ public sealed class MarkService
             // 2. 目标盘空间校验（不足直接失败，不要复制一半）
             var companions = FileOps.FindCompanions(src);
             long totalBytes = item.Size + companions.Sum(CompanionSize);
-            long free = FileOps.GetFreeBytes(dir);
+            long free = FileOps.GetFreeBytes(filterDir);
             if (free >= 0 && free < totalBytes + SpaceMargin)
                 return OpResult.Fail($"目标磁盘空间不足：需要约 {Fmt(totalBytes + SpaceMargin)}，可用 {Fmt(free)}");
 
-            // 3. 首次标记时才创建「筛选」
+            // 3. 首次标记时才创建成片存放目录
             try { Directory.CreateDirectory(AppPaths.ToLongPath(filterDir)); }
-            catch (Exception ex) { return OpResult.Fail($"无法创建「筛选」目录：{ex.Message}"); }
+            catch (Exception ex) { return OpResult.Fail($"无法创建成片存放目录：{ex.Message}"); }
 
             var record = new MarkRecord
             {
